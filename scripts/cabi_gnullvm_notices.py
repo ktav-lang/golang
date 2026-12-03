@@ -1,6 +1,7 @@
 """Подготовить и проверить C ABI-specific GNU/LLVM runtime notices."""
 
 import gzip
+import os
 import hashlib
 import importlib.util
 import json
@@ -13,6 +14,7 @@ import urllib.request
 CATALOG = 'ci/licenses/cabi-gnullvm-runtime.json'
 CATALOG_SHA = '793c61f930c31a27f987c169eec4a07cc8c140dd16e91653fec3d029f803a816'
 SDK_SHA = 'fd5462b7f5d93b2ff981fcd3f9c7e427e47f3203c64ea91c27bcc444eebd74cd'
+SOURCE_REF = 'dd7a14cc1c88199b5515f5c891100dd72ef211fd'
 REVISIONS = {'mingw-w64/mingw-w64': '0d6dfbc348dfad714761c0a7151615767f96bcb5', 'llvm/llvm-project': '7a941dfb2877a0b8cf30323fefa85ad019e0b0f5'}
 DATA_ONLY = {'mingw-w64-crt/crt/cinitexe.c', 'mingw-w64-crt/misc/mingw_matherr.c', 'mingw-w64-crt/misc/dllmain.c'}
 MAX_FILE = 4 * 1024 * 1024
@@ -197,9 +199,14 @@ def verify(evidence, binary, target):
     inputs = json.loads(read(evidence / 'link-input-fingerprints.json', MAX_FILE))
     verify_inputs(inputs, mapping, document, target)
     provenance = json.loads(read(evidence / 'source-provenance.json', MAX_FILE))
-    if provenance['sdk_archive_sha256'] != SDK_SHA or provenance['source_ref'] != 'dd7a14cc1c88199b5515f5c891100dd72ef211fd':
+    # Historical grant mode (default) expects the reviewed 0.8.1 source.
+    # RC candidate mode (KTAV_EXPECTED_SOURCE_REF) independently expects
+    # the exact head passed by the caller — the SDK identity guard is
+    # identical in both modes.
+    expected_source = os.environ.get('KTAV_EXPECTED_SOURCE_REF', SOURCE_REF)
+    if provenance['sdk_archive_sha256'] != SDK_SHA or provenance['source_ref'] != expected_source:
         raise ValueError('C ABI source/SDK identity differs')
-    report = {'target': target, 'binary_sha256': identity['binary_sha256'], 'notice_sha256': hashlib.sha256(notice).hexdigest(), 'catalog_sha256': CATALOG_SHA, 'sdk_inputs': len(expected['sdk_inputs']), 'retained_runtime_objects': len(expected['retained_objects']), 'source_records': len(document['source_files']), 'scope': 'Actual C ABI DLL resource and target-specific SDK input/source-grant binding; not NAPI compatibility, other targets or historical published artifact clearance.'}
+    report = {'expected_source_ref': expected_source, 'target': target, 'binary_sha256': identity['binary_sha256'], 'notice_sha256': hashlib.sha256(notice).hexdigest(), 'catalog_sha256': CATALOG_SHA, 'sdk_inputs': len(expected['sdk_inputs']), 'retained_runtime_objects': len(expected['retained_objects']), 'source_records': len(document['source_files']), 'scope': 'Actual C ABI DLL resource and target-specific SDK input/source-grant binding; not NAPI compatibility, other targets or historical published artifact clearance.'}
     (evidence / 'native-runtime-verification.json').write_text(json.dumps(report, sort_keys=True, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(report, sort_keys=True))
 

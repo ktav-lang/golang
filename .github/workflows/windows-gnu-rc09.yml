@@ -1,0 +1,633 @@
+# Windows GNU 0.9.0 RC candidate — FULL verified producer.
+#
+# This is the verified full Windows producer (windows-gnu-cabi-candidate.yml)
+# adapted to the CURRENT binding head, NOT a simplified build:
+#   * the same previously reviewed llvm-mingw SDK archive (exact URL +
+#     sha256 guard, zip-safety scan) — real CRT, never replaced by
+#     cargo-about (cargo-about covers Cargo-license notices only; the
+#     CRT/runtime coverage comes from cabi_gnullvm_notices.py over the
+#     SDK legal inventory, prepared AND verified);
+#   * the same compiler profile guard over ci/rust-compiler-notices.json
+#     with its retained material inputs;
+#   * retained inputs: link map, linker --reproduce tar, per-input
+#     sha256 fingerprints, PE header/import/export identity, SDK legal
+#     documents, loader probe with SDK paths removed;
+#   * real notice sidecars and computed asset sha256 sidecars;
+#   * matching-CPU consumers on BOTH x64 and arm64 Windows runners
+#     running the unchanged Go suite without Rust/SDK/cgo.
+#
+# Deltas versus the historical 0.8.1 grant — recorded here so nothing is
+# silently swapped: the checkout under test IS the candidate source (no
+# original-source sha, no reviewed 0.8.1 lock sha and no reviewed lib.rs
+# sha); the Cargo.lock is generated in CI and verified against the
+# immutable git core c1d569f60b7f64fe94b5f022082a52c0bcac194e (ktav
+# 0.9.0, ABI 2) exactly like ci.yml, then uploaded as an unprivileged
+# bootstrap artifact for the parent to review and pin (the reviewed
+# git-core lock pin is NOT READY yet); the release-staging job is not
+# part of this RC path (stage_go_gnu_release.py guards are bound to the
+# 0.8.1 historical identity and are not re-written here). Nothing is
+# published, tagged or released; no 0.8.1 evidence is claimed.
+
+name: Windows GNU 0.9.0 RC candidate (full producer)
+
+on:
+  workflow_call:
+    inputs:
+      source-ref:
+        description: Exact candidate source commit
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      source-ref:
+        description: Exact candidate source commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_REF: ${{ inputs.source-ref }}
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rc09-lock:
+    # THE single responsible job for the canonical candidate lock: it
+    # generates the Cargo.lock from the candidate manifest, verifies the
+    # immutable git core (ktav 0.9.0 at c1d569f60b7f64fe94b5f022082a52
+    # c0bcac194e, full git source incl. resolved SHA) and uploads it as
+    # the unprivileged bootstrap artifact. The build matrix does NOT
+    # generate its own locks — it downloads this one and must prove
+    # byte-equality before any --locked build.
+    name: canonical rc09 candidate lock
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify exact candidate source revision
+        shell: python
+        run: |
+          import os, subprocess
+          revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          if revision != os.environ['SOURCE_REF']:
+              raise SystemExit('unexpected candidate source revision')
+          print('candidate source', revision)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Stage canonical rc09 candidate lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fail-closed reviewed lock: the canonical bytes are pinned
+          # in-tree at ci/rc09-candidate.lock (parent-verified from CI
+          # artifact 15702790231, sha256 88ad2259c6a1f53e64db3de777aec95
+          # e473789cdb53aff8053dd9b683b1e5a6e). Nothing is generated.
+          want_sha="88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e"
+          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "$want_sha" || { echo "reviewed candidate lock bytes differ"; exit 1; }
+          want_ver="0.9.0"
+          want_src='git+https://github.com/ktav-lang/rust?rev=c1d569f60b7f64fe94b5f022082a52c0bcac194e#c1d569f60b7f64fe94b5f022082a52c0bcac194e'
+          lock_ver="$(awk -F'"' '
+            /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
+            /^[[:space:]]*name = "ktav"$/ { inktav=1 }
+            inktav && /^[[:space:]]*version = / { print $2; exit }
+          ' ci/rc09-candidate.lock)"
+          lock_src="$(awk -F'"' '
+            /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
+            /^[[:space:]]*name = "ktav"$/ { inktav=1 }
+            inktav && /^[[:space:]]*source = / { print $2; exit }
+          ' ci/rc09-candidate.lock)"
+          echo "reviewed lock resolves ktav ${lock_ver} src ${lock_src}"
+          test "$lock_ver" = "$want_ver" || { echo "lock version mismatch: $lock_ver"; exit 1; }
+          test "$lock_src" = "$want_src" || { echo "lock source mismatch (want exact git source incl. resolved SHA): $lock_src"; exit 1; }
+          cp ci/rc09-candidate.lock Cargo.lock
+          meta_json="$(cargo metadata --locked --format-version 1)"
+          ktav_count="$(printf '%s' "$meta_json" | jq '[.packages[] | select(.name == "ktav")] | length')"
+          test "$ktav_count" = "1" || { echo "cargo metadata resolved ${ktav_count} ktav packages, want exactly 1"; exit 1; }
+          echo "provenance OK: reviewed candidate lock, ktav 0.9.0 @ ${want_src}"
+          mkdir -p "$RUNNER_TEMP/rc09-lock"
+          cp ci/rc09-candidate.lock "$RUNNER_TEMP/rc09-lock/Cargo.lock"
+          sha256sum ci/rc09-candidate.lock > "$RUNNER_TEMP/rc09-lock/Cargo.lock.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc09-candidate-lock
+          path: ${{ runner.temp }}/rc09-lock/
+          if-no-files-found: error
+
+  cabi-gnullvm-rc:
+    name: GNU C ABI RC / ${{ matrix.target }}
+    needs: rc09-lock
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-gnullvm
+            compiler: x86_64-w64-mingw32-clang.exe
+            machine: 34404
+          - target: aarch64-pc-windows-gnullvm
+            compiler: aarch64-w64-mingw32-clang.exe
+            machine: 43620
+    env:
+      CABI_TARGET: ${{ matrix.target }}
+      CABI_COMPILER: ${{ matrix.compiler }}
+      CABI_MACHINE: ${{ matrix.machine }}
+    steps:
+      # Common tooling comes from THE TREE UNDER VERIFICATION itself:
+      # one checkout, no tooling staging across revisions.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify exact candidate source revision
+        shell: python
+        run: |
+          import os, subprocess
+          revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          if revision != os.environ['SOURCE_REF']:
+              raise SystemExit('unexpected candidate source revision')
+          print('candidate source', revision)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: ${{ matrix.target }}
+          components: rust-docs
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+
+      # The matrix does NOT generate its own lock: it downloads the
+      # canonical rc09-candidate-lock from the responsible job, proves
+      # byte-equality against its own resolution, re-verifies the git
+      # core guard, and uses the canonical bytes --locked from here on.
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc09-candidate-lock
+          path: ${{ runner.temp }}/rc09-canonical
+      - name: Bind and verify the reviewed candidate lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          # rc09-reviewed-lock-pin: 88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e
+          want_sha="88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e"
+          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "$want_sha" || { echo "reviewed candidate lock bytes differ"; exit 1; }
+          # Canonical git blob check: the Windows checkout must carry the
+          # exact committed bytes (LF, no autocrlf rewrites).
+          test "$(git show HEAD:ci/rc09-candidate.lock | sha256sum | awk '{print $1}')" = "$want_sha" || { echo "committed lock blob differs"; exit 1; }
+          cmp ci/rc09-candidate.lock "$RUNNER_TEMP/rc09-canonical/Cargo.lock"
+          cp ci/rc09-candidate.lock Cargo.lock
+          want_ver="0.9.0"
+          want_src='git+https://github.com/ktav-lang/rust?rev=c1d569f60b7f64fe94b5f022082a52c0bcac194e#c1d569f60b7f64fe94b5f022082a52c0bcac194e'
+          lock_ver="$(awk -F'"' '
+            /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
+            /^[[:space:]]*name = "ktav"$/ { inktav=1 }
+            inktav && /^[[:space:]]*version = / { print $2; exit }
+          ' Cargo.lock)"
+          lock_src="$(awk -F'"' '
+            /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
+            /^[[:space:]]*name = "ktav"$/ { inktav=1 }
+            inktav && /^[[:space:]]*source = / { print $2; exit }
+          ' Cargo.lock)"
+          test "$lock_ver" = "$want_ver" || { echo "lock version mismatch: $lock_ver"; exit 1; }
+          test "$lock_src" = "$want_src" || { echo "lock source mismatch (want exact git source incl. resolved SHA): $lock_src"; exit 1; }
+          meta_json="$(cargo metadata --locked --format-version 1)"
+          ktav_count="$(printf '%s' "$meta_json" | jq '[.packages[] | select(.name == "ktav")] | length')"
+          test "$ktav_count" = "1" || { echo "cargo metadata resolved ${ktav_count} ktav packages, want exactly 1"; exit 1; }
+          echo "provenance OK: reviewed candidate lock bound, ktav ${lock_ver} @ ${lock_src}"
+          python - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP'])
+          evidence = root / 'cabi-gnullvm-evidence'
+          evidence.mkdir(parents=True, exist_ok=True)
+          # Exact head, verified independently: the checkout must BE
+          # SOURCE_REF and the lib.rs working-tree bytes must equal the
+          # committed git blob.
+          head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          if head != os.environ['SOURCE_REF']:
+              raise SystemExit('unexpected candidate source revision')
+          source = Path('crates/cabi/src/lib.rs')
+          original = source.read_bytes()
+          committed = subprocess.check_output(['git', 'show', 'HEAD:crates/cabi/src/lib.rs'])
+          if committed != original:
+              raise SystemExit('working tree lib.rs differs from the committed git blob')
+          hook = b'include!(concat!(env!("OUT_DIR"), "/native_notices.rs"));'
+          record = {
+              'source_ref': head,
+              'tooling_ref': os.environ['GITHUB_SHA'],
+              'candidate': '0.9.0-rc',
+              'core_pin': 'c1d569f60b7f64fe94b5f022082a52c0bcac194e',
+              'committed_lib_rs_sha256': hashlib.sha256(committed).hexdigest(),
+          }
+          # On the RC the notice hook is ALREADY pinned by the current
+          # candidate source. There is NO append fallback: a missing or
+          # duplicated committed hook is fatal, and the working tree
+          # must equal the canonical git blob (canonical LF checkout is
+          # additionally re-proven by the byte comparison above).
+          if original.count(hook) != 1:
+              raise SystemExit('candidate source must carry exactly one committed notice hook')
+          record['hook'] = 'committed'
+          record['packaged_lib_rs_sha256'] = hashlib.sha256(source.read_bytes()).hexdigest()
+          protected = ['Cargo.toml', 'crates', 'go.mod', 'go.sum', '*.go', 'internal', 'pure', 'tests', 'root-docs']
+          changed = set(subprocess.check_output(['git', 'diff', '--name-only', '--', *protected], text=True).splitlines())
+          changed.update(subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard', '--', *protected], text=True).splitlines())
+          if changed != set():
+              raise SystemExit('candidate changed protected source beyond notice metadata')
+          (root / 'cabi-gnullvm-source-overlay.json').write_text(json.dumps(record, sort_keys=True, indent=2) + '\n', encoding='utf-8')
+          PY
+
+      - name: Verify notice and SDK input guards (contract + negative tests)
+        shell: python
+        run: |
+          import subprocess
+          import sys
+          for pattern in ['test_embedded_notices.py', 'test_rust_compiler_notices.py', 'test_cabi_gnullvm_notices.py', 'test_rc09_stage_guards.py']:
+              subprocess.run([sys.executable, '-I', '-m', 'unittest', 'discover', '-s', 'ci', '-p', pattern, '-v'], check=True)
+          subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'ci', '-p', 'test_native_distribution_contract.py', '-v'], check=True)
+
+      - name: Prepare locked candidate compiler and runtime grants
+        shell: python
+        run: |
+          import json
+          import os
+          import shutil
+          import subprocess
+          import sys
+          import tomllib
+          from pathlib import Path
+          core = [item for item in tomllib.loads(Path('Cargo.lock').read_text())['package'] if item['name'] == 'ktav']
+          if len(core) != 1 or core[0]['version'] != '0.9.0':
+              raise SystemExit('candidate git core identity differs')
+          source_field = core[0].get('source', '')
+          if 'git+https://github.com/ktav-lang/rust' not in source_field or 'c1d569f60b7f64fe94b5f022082a52c0bcac194e' not in source_field:
+              raise SystemExit('candidate core is not the pinned git revision: ' + repr(source_field))
+          if 'checksum' in core[0]:
+              raise SystemExit('git-sourced core must not carry a registry checksum')
+          evidence = Path(os.environ['RUNNER_TEMP']) / 'cabi-gnullvm-evidence'
+          subprocess.run([sys.executable, 'scripts/prepare_cabi_notices.py', str(evidence)], check=True)
+          for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
+              shutil.copyfile(name, evidence / name)
+          profile = json.loads(Path('ci/rust-compiler-notices.json').read_bytes())
+          for name in ['ci/rust-compiler-notices.json', *[item['path'] for item in profile['materials']]]:
+              destination = evidence / name
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(name, destination)
+          shutil.copyfile(Path(os.environ['RUNNER_TEMP']) / 'cabi-gnullvm-source-overlay.json', evidence / 'cabi-gnullvm-source-overlay.json')
+          subprocess.run([sys.executable, '-I', 'scripts/cabi_gnullvm_notices.py', 'prepare', str(evidence), os.environ['CABI_TARGET']], check=True)
+          with Path(os.environ['GITHUB_ENV']).open('a', encoding='utf-8') as destination:
+              destination.write('KTAV_NATIVE_NOTICES=' + str(evidence / 'NOTICE.json.gz') + '\n')
+
+      - name: Install the exact previously reviewed LLVM MinGW SDK
+        shell: python
+        run: |
+          import hashlib
+          import json
+          import os
+          import stat
+          import subprocess
+          import urllib.request
+          import zipfile
+          from pathlib import Path, PurePosixPath
+          root = Path(os.environ['RUNNER_TEMP'])
+          sdk = root / 'cabi-gnullvm-sdk'
+          sdk.mkdir()
+          archive_path = sdk / 'sdk.zip'
+          url = 'https://github.com/mstorsjo/llvm-mingw/releases/download/20261020/llvm-mingw-20261020-ucrt-x86_64.zip'
+          checksum = hashlib.sha256()
+          total = 0
+          with urllib.request.urlopen(url, timeout=120) as response, archive_path.open('xb') as output:
+              while chunk := response.read(1024 * 1024):
+                  total += len(chunk)
+                  if total > 256 * 1024 * 1024:
+                      raise SystemExit('candidate SDK size bound exceeded')
+                  checksum.update(chunk)
+                  output.write(chunk)
+          if checksum.hexdigest() != 'fd5462b7f5d93b2ff981fcd3f9c7e427e47f3203c64ea91c27bcc444eebd74cd':
+              raise SystemExit('candidate SDK differs from reviewed archive')
+          with zipfile.ZipFile(archive_path) as archive:
+              seen = set()
+              for item in archive.infolist():
+                  path = PurePosixPath(item.filename)
+                  if path.is_absolute() or '..' in path.parts or '\\' in item.filename or ':' in item.filename or item.filename.casefold() in seen or stat.S_IFMT(item.external_attr >> 16) == stat.S_IFLNK:
+                      raise SystemExit('unsafe or duplicate candidate SDK path')
+                  seen.add(item.filename.casefold())
+              archive.extractall(sdk)
+          install = sdk / 'llvm-mingw-20261020-ucrt-x86_64'
+          compiler = install / 'bin' / os.environ['CABI_COMPILER']
+          if not compiler.is_file():
+              raise SystemExit('candidate compiler missing')
+          evidence = root / 'cabi-gnullvm-evidence'
+          (evidence / 'compiler-version.txt').write_bytes(subprocess.check_output([str(compiler), '--version']))
+          record = {'source_ref': os.environ['SOURCE_REF'], 'tooling_ref': os.environ['GITHUB_SHA'], 'candidate': '0.9.0-rc', 'core_pin': 'c1d569f60b7f64fe94b5f022082a52c0bcac194e', 'target': os.environ['CABI_TARGET'], 'sdk_archive_sha256': checksum.hexdigest(), 'sdk_source': url, 'coverage': 'Ktav Go 0.9.0 RC C ABI GNU candidate built from the checked-out binding head with the immutable git core pin; SDK/CRT identity verified separately by cabi_gnullvm notices. No published or historical asset clearance.'}
+          (evidence / 'source-provenance.json').write_text(json.dumps(record, sort_keys=True, indent=2) + '\n', encoding='utf-8')
+          key = 'CARGO_TARGET_' + os.environ['CABI_TARGET'].upper().replace('-', '_') + '_LINKER'
+          flags = ['-C', 'target-feature=+crt-static', '-C', 'link-arg=-Wl,-Map,' + (evidence / 'native-link.map').as_posix(), '-C', 'link-arg=-Wl,--reproduce=' + (root / 'cabi-gnullvm-link.tar').as_posix()]
+          with Path(os.environ['GITHUB_ENV']).open('a', encoding='utf-8') as output:
+              for name, value in [(key, str(compiler)), ('CARGO_ENCODED_RUSTFLAGS', chr(31).join(flags)), ('LLVM_MINGW_CANDIDATE', str(install))]:
+                  output.write(name + '=' + value + '\n')
+          with Path(os.environ['GITHUB_PATH']).open('a', encoding='utf-8') as output:
+              output.write(str(install / 'bin') + '\n')
+
+      - name: Build candidate C ABI with the prepared notice resource
+        run: cargo build --locked --release -p ktav-cabi --target ${{ matrix.target }}
+
+      - name: Capture exact PE, link inputs and SDK legal documents
+        shell: python
+        run: |
+          import base64
+          import hashlib
+          import json
+          import os
+          import re
+          import shutil
+          import struct
+          import subprocess
+          import sys
+          import tarfile
+          from pathlib import Path, PurePosixPath
+          root = Path(os.environ['RUNNER_TEMP'])
+          evidence = root / 'cabi-gnullvm-evidence'
+          original = Path('target') / os.environ['CABI_TARGET'] / 'release/ktav_cabi.dll'
+          binary = evidence / 'ktav_cabi.dll'
+          shutil.copyfile(original, binary)
+          data = binary.read_bytes()
+          if len(data) < 64 or len(data) > 128 * 1024 * 1024 or data[:2] != b'MZ':
+              raise SystemExit('expected bounded PE library')
+          offset = int.from_bytes(data[60:64], 'little')
+          if offset + 24 > len(data) or data[offset:offset + 4] != b'PE\0\0' or struct.unpack_from('<H', data, offset + 4)[0] != int(os.environ['CABI_MACHINE']) or not struct.unpack_from('<H', data, offset + 22)[0] & 0x2000:
+              raise SystemExit('PE CPU or DLL kind differs from target')
+          sdk = Path(os.environ['LLVM_MINGW_CANDIDATE'])
+          pe = subprocess.check_output([str(sdk / 'bin/llvm-readobj.exe'), '--file-headers', '--coff-imports', '--coff-exports', str(binary)])
+          (evidence / 'pe-inputs.txt').write_bytes(pe)
+          imports = [name.decode('ascii').lower() for name in re.findall(rb'^\s*Name: ([^\r\n]+[.]dll)\s*$', pe, re.M | re.I)]
+          # https://learn.microsoft.com/en-us/windows/win32/seccng/processprng
+          allowed = {'kernel32.dll', 'ntdll.dll', 'ucrtbase.dll', 'msvcrt.dll', 'advapi32.dll', 'bcrypt.dll', 'bcryptprimitives.dll', 'crypt32.dll', 'dbghelp.dll', 'ole32.dll', 'oleaut32.dll', 'rpcrt4.dll', 'secur32.dll', 'shell32.dll', 'shlwapi.dll', 'user32.dll', 'userenv.dll', 'version.dll', 'ws2_32.dll', 'psapi.dll'}
+          def os_import(name):
+              return name in allowed or name.startswith(('api-ms-win-', 'ext-ms-win-'))
+          assert os_import('bcryptprimitives.dll')
+          for name in ['libunwind.dll', 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'vcruntime140.dll', 'foreign.dll']:
+              assert not os_import(name), name
+          if not imports or not all(os_import(name) for name in imports):
+              raise SystemExit('C ABI candidate imports a non-OS runtime DLL: ' + repr(imports))
+          exports = re.findall(rb'^\s*Name: (ktav_[^\r\n]+)\s*$', pe, re.M)
+          expected_exports = {b'ktav_loads', b'ktav_loads_strict', b'ktav_dumps', b'ktav_dumps_force_strings', b'ktav_emit_canonical', b'ktav_format', b'ktav_canonical_from_source', b'ktav_edit_value', b'ktav_edit_value_segments', b'ktav_insert_value', b'ktav_insert_value_segments', b'ktav_remove_value', b'ktav_remove_value_segments', b'ktav_rename_key', b'ktav_rename_key_segments', b'ktav_free', b'ktav_version', b'ktav_abi_version'}
+          if len(exports) != 18 or set(exports) != expected_exports:
+              raise SystemExit('candidate callable C ABI export set differs (want the ABI 2 18-symbol set)')
+          if len(re.findall(rb'^\s*Name: KTAV_THIRD_PARTY_NOTICES\s*$', pe, re.M)) != 1:
+              raise SystemExit('C ABI notice static export missing')
+          link_map = evidence / 'native-link.map'
+          if not link_map.is_file() or not 0 < link_map.stat().st_size <= 32 * 1024 * 1024:
+              raise SystemExit('missing or oversized actual C ABI map')
+          reproduction = root / 'cabi-gnullvm-link.tar'
+          if not reproduction.is_file() or reproduction.stat().st_size > 512 * 1024 * 1024:
+              raise SystemExit('missing or oversized linker reproduction')
+          inputs = []
+          seen = set()
+          total = 0
+          with tarfile.open(reproduction, mode='r:') as archive:
+              for item in archive:
+                  path = PurePosixPath(item.name)
+                  if path.is_absolute() or '..' in path.parts or '\\' in item.name or item.name in seen or item.issym() or item.islnk():
+                      raise SystemExit('unsafe linker input record')
+                  seen.add(item.name)
+                  if item.isdir():
+                      continue
+                  if not item.isfile() or item.size > 128 * 1024 * 1024:
+                      raise SystemExit('invalid linker input type/size')
+                  total += item.size
+                  if total > 512 * 1024 * 1024 or len(seen) > 8192:
+                      raise SystemExit('link input inventory exceeds bound')
+                  source = archive.extractfile(item)
+                  checksum = hashlib.sha256()
+                  size = 0
+                  while chunk := source.read(1024 * 1024):
+                      checksum.update(chunk)
+                      size += len(chunk)
+                  if size != item.size:
+                      raise SystemExit('truncated linker input')
+                  inputs.append({'path': item.name, 'bytes': size, 'sha256': checksum.hexdigest()})
+          if not any(item['path'].endswith('/response.txt') for item in inputs):
+              raise SystemExit('missing actual linker command evidence')
+          (evidence / 'link-input-fingerprints.json').write_text(json.dumps(inputs, sort_keys=True, indent=2) + '\n', encoding='utf-8')
+          legal = []
+          total = 0
+          for path in sorted(sdk.rglob('*')):
+              if not path.is_file() or not re.match(r'(?i)^(?:license|copying|copyright|notice|authors|disclaimer)', path.name):
+                  continue
+              if path.stat().st_size > 4 * 1024 * 1024:
+                  raise SystemExit('SDK legal document exceeds bound')
+              data = path.read_bytes()
+              total += len(data)
+              if total > 32 * 1024 * 1024:
+                  raise SystemExit('SDK legal inventory exceeds bound')
+              try:
+                  text = data.decode('utf-8')
+              except UnicodeDecodeError:
+                  text = None
+              legal.append({'path': path.relative_to(sdk).as_posix(), 'sha256': hashlib.sha256(data).hexdigest(), 'raw_bytes_base64': base64.b64encode(data).decode('ascii'), 'utf8_text': text})
+          (evidence / 'sdk-legal.json').write_text(json.dumps(legal, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+          if Path('Cargo.lock').read_bytes() != (evidence / 'Cargo.lock').read_bytes():
+              raise SystemExit('candidate changed the generated Cargo lock')
+          result = {'target': os.environ['CABI_TARGET'], 'candidate': '0.9.0-rc', 'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(), 'map_sha256': hashlib.sha256(link_map.read_bytes()).hexdigest(), 'machine': int(os.environ['CABI_MACHINE']), 'imports': imports, 'exports': [name.decode('ascii') for name in exports], 'sdk_legal_files': len(legal), 'coverage': 'Actual PE/input identity of the 0.9.0 RC; source-bound runtime/resource verification is recorded separately in native-runtime-verification.json.'}
+          (evidence / 'native-verification.json').write_text(json.dumps(result, sort_keys=True, indent=2) + '\n', encoding='utf-8')
+          environment = {**os.environ, 'KTAV_EXPECTED_SOURCE_REF': os.environ['SOURCE_REF']}
+          subprocess.run([sys.executable, '-I', 'scripts/cabi_gnullvm_notices.py', 'verify', str(evidence), str(binary), os.environ['CABI_TARGET']], check=True, env=environment)
+
+      - name: Load the actual x64 C ABI with SDK paths removed
+        if: matrix.target == 'x86_64-pc-windows-gnullvm'
+        shell: python
+        run: |
+          import hashlib
+          import json
+          import os
+          import shutil
+          import subprocess
+          import sys
+          from pathlib import Path
+          evidence = Path(os.environ['RUNNER_TEMP']) / 'cabi-gnullvm-evidence'
+          probe = Path(os.environ['RUNNER_TEMP']) / 'cabi-gnullvm-clean-path'
+          probe.mkdir()
+          binary = probe / 'ktav_cabi.dll'
+          shutil.copyfile(evidence / binary.name, binary)
+          windows = Path(os.environ['SystemRoot'])
+          environment = {**os.environ, 'PATH': str(windows / 'System32') + os.pathsep + str(windows)}
+          script = 'import ctypes; library=ctypes.CDLL("./ktav_cabi.dll"); [getattr(library,name) for name in ["ktav_version","ktav_loads","ktav_free","ktav_edit_value","ktav_abi_version"]]; print("C ABI library loaded and exports resolved")'
+          result = subprocess.run([sys.executable, '-I', '-c', script], cwd=probe, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+          (evidence / 'loader-stdout.txt').write_bytes(result.stdout)
+          (evidence / 'loader-stderr.txt').write_bytes(result.stderr)
+          if result.returncode != 0:
+              raise SystemExit('actual C ABI library failed to load with SDK paths removed')
+          record = {'sdk_path_removed': True, 'only_own_dll_staged': True, 'exit_code': result.returncode, 'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(), 'scope': 'Matching-x64 DLL loader/export probe incl. ABI-2 edit symbol; full Go consumer runs separately on matching-CPU x64 and arm64 runners.'}
+          (evidence / 'loader-probe.json').write_text(json.dumps(record, sort_keys=True, indent=2) + '\n', encoding='utf-8')
+
+      - name: Write asset sha256 sidecar
+        shell: bash
+        working-directory: ${{ runner.temp }}/cabi-gnullvm-evidence
+        run: |
+          sha256sum ktav_cabi.dll > ktav_cabi.dll.sha256
+          cat ktav_cabi.dll.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: go-cabi-gnu-rc-${{ matrix.target }}
+          path: ${{ runner.temp }}/cabi-gnullvm-evidence/
+          include-hidden-files: true
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: go-cabi-gnu-rc-diagnostics-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/cabi-gnullvm-evidence/*.json
+            ${{ runner.temp }}/cabi-gnullvm-evidence/*.txt
+            ${{ runner.temp }}/cabi-gnullvm-evidence/*.map
+            ${{ runner.temp }}/cabi-gnullvm-evidence/*.lock
+          if-no-files-found: warn
+
+  stage-rc09-gnu:
+    name: Stage GNU RC release roles / ${{ matrix.target }}
+    needs: [cabi-gnullvm-rc, go-consumers-rc]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-pc-windows-gnullvm, aarch64-pc-windows-gnullvm]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: go-cabi-gnu-rc-${{ matrix.target }}
+          path: ${{ runner.temp }}/go-gnu-delivered
+      - name: Stage exact verified RC DLL and full notice sidecars
+        shell: bash
+        env:
+          KTAV_EXPECTED_SOURCE_REF: ${{ env.SOURCE_REF }}
+          KTAV_TOOLING_REF: ${{ github.sha }}
+          KTAV_RC_LOCK_SHA256: '88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e'
+          KTAV_RC_CORE_PIN: 'c1d569f60b7f64fe94b5f022082a52c0bcac194e'
+        run: |
+          python -I scripts/stage_go_gnu_release.py rc "$RUNNER_TEMP/go-gnu-delivered" "$RUNNER_TEMP/go-gnu-rc-release" '${{ matrix.target }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-distribution-${{ matrix.target }}
+          path: ${{ runner.temp }}/go-gnu-rc-release/
+          if-no-files-found: error
+
+  go-consumers-rc:
+    name: Genuine Go GNU consumer RC / ${{ matrix.arch }}
+    needs: cabi-gnullvm-rc
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+            go-arch: amd64
+            target: x86_64-pc-windows-gnullvm
+          - os: windows-11-arm
+            arch: arm64
+            go-arch: arm64
+            target: aarch64-pc-windows-gnullvm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          architecture: ${{ matrix.go-arch }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: go-cabi-gnu-rc-${{ matrix.target }}
+          path: ${{ runner.temp }}/go-gnu-delivered
+      - name: Run unchanged candidate Go native and pure tests without Rust or SDK
+        shell: python
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+          EXPECTED_GO_ARCH: ${{ matrix.go-arch }}
+          EXPECTED_TARGET: ${{ matrix.target }}
+          ACTUAL_RUNNER_ARCH: ${{ runner.arch }}
+        run: |
+          import hashlib
+          import json
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+          if os.environ['ACTUAL_RUNNER_ARCH'].lower() != os.environ['EXPECTED_ARCH']:
+              raise SystemExit('genuine matching-CPU Go runner required')
+          if subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip() != os.environ['SOURCE_REF']:
+              raise SystemExit('unexpected candidate Go consumer source')
+          delivered = Path(os.environ['RUNNER_TEMP']) / 'go-gnu-delivered'
+          raw = (delivered / 'ktav_cabi.dll').read_bytes()
+          checksum = hashlib.sha256(raw).hexdigest()
+          sidecar = (delivered / 'ktav_cabi.dll.sha256').read_text(encoding='utf-8').split()[0]
+          if sidecar != checksum:
+              raise SystemExit('delivered DLL sha256 sidecar differs from actual bytes')
+          identity = json.loads((delivered / 'native-verification.json').read_bytes())
+          runtime = json.loads((delivered / 'native-runtime-verification.json').read_bytes())
+          if identity['target'] != os.environ['EXPECTED_TARGET'] or identity['binary_sha256'] != checksum or runtime['binary_sha256'] != checksum:
+              raise SystemExit('actual Go consumer and verified GNU producer differ')
+          if Path('target').exists():
+              raise SystemExit('Go consumer must start without a Rust/native build tree')
+          binary = Path('target/release/ktav_cabi.dll')
+          binary.parent.mkdir(parents=True)
+          binary.write_bytes(raw)
+          environment = dict(os.environ)
+          for name in ['KTAV_LIB_PATH', 'CARGO_TARGET_DIR', 'KTAV_FORCE_PURE', 'GOOS', 'GOARCH']:
+              environment.pop(name, None)
+          key = next(name for name in environment if name.upper() == 'PATH')
+          environment[key] = os.pathsep.join(part for part in environment[key].split(os.pathsep) if part and not any(token in part.lower() for token in ['.cargo', '.rustup', 'llvm-mingw']))
+          environment['CGO_ENABLED'] = '0'
+          actual = json.loads(subprocess.check_output(['go', 'env', '-json', 'GOOS', 'GOARCH', 'CGO_ENABLED'], env=environment))
+          if actual != {'GOOS': 'windows', 'GOARCH': os.environ['EXPECTED_GO_ARCH'], 'CGO_ENABLED': '0'}:
+              raise SystemExit('actual Go runtime target/architecture differs')
+          result = subprocess.run(['go', 'test', '-json', '-count=1', './...'], env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=1500)
+          (delivered / 'consumer-stdout.jsonl').write_bytes(result.stdout)
+          (delivered / 'consumer-stderr.txt').write_bytes(result.stderr)
+          sys.stdout.buffer.write(result.stdout)
+          sys.stderr.buffer.write(result.stderr)
+          if result.returncode:
+              raise SystemExit('candidate Go tests failed against actual delivered GNU DLL')
+          events = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+          required = {'TestConformanceValid', 'TestConformanceCanonical', 'TestConformanceInvalid', 'TestConformanceUnrepresentable', 'TestConformanceParseableUnrepresentable', 'TestConformanceStrictLossy', 'TestNativeVersionMatchesCoreVersion'}
+          passed = {item.get('Test') for item in events if item.get('Action') == 'pass'}
+          if not required <= passed or any(item.get('Action') == 'skip' and item.get('Test', '').startswith('TestConformance') for item in events):
+              raise SystemExit('all candidate native corpus categories and the actual core-version test must execute')
+          if binary.read_bytes() != raw or (delivered / 'ktav_cabi.dll').read_bytes() != raw:
+              raise SystemExit('actual native DLL changed during Go consumer execution')
+          subprocess.run(['git', 'diff', '--exit-code', '--', 'Cargo.toml', 'crates', 'go.mod', 'go.sum', '*.go', 'internal', 'pure', 'tests', 'root-docs', 'spec'], check=True)
+          report = {'candidate': '0.9.0-rc', 'source_ref': os.environ['SOURCE_REF'], 'target': identity['target'], 'runner_arch': os.environ['EXPECTED_ARCH'], 'go_environment': actual, 'go_version': subprocess.check_output(['go', 'version'], env=environment, text=True).strip(), 'binary_sha256': checksum, 'sha256_sidecar_verified': True, 'passed_test_events': sum(item.get('Action') == 'pass' and 'Test' in item for item in events), 'native_conformance_test_events': sum(item.get('Action') == 'pass' and item.get('Test', '').startswith('TestConformance') for item in events), 'all_native_categories_passed': sorted(required), 'rust_and_sdk_paths_removed': True, 'scope': 'Candidate Go source/spec tests against exact genuine GNU 0.9.0 RC, native CPU (x64 and arm64), no cgo/Rust/SDK. No module-download/native-cache lookup, production integration, staging or historical repair claim.'}
+          (delivered / 'consumer-verification.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: go-gnu-rc-consumer-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/go-gnu-delivered/consumer-verification.json
+            ${{ runner.temp }}/go-gnu-delivered/consumer-stdout.jsonl
+            ${{ runner.temp }}/go-gnu-delivered/consumer-stderr.txt
+          if-no-files-found: warn

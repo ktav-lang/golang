@@ -14,8 +14,9 @@ import (
 // TestNativeVersionMatchesCoreVersion is the CI-visible provenance
 // guarantee: the cabi is built from the parent-pinned git core 0.9.0,
 // and ktav_version() reports exactly that. (The loader's hard
-// compatibility gate is ktav_abi_version() == 2; LibVersion stays the
-// release/cache tag and is intentionally NOT the core version.)
+// compatibility gate is ktav_abi_version() == 2; for the 0.9.0
+// candidate LibVersion coincides with the core version, but the ABI
+// gate, not the version string, remains the compatibility contract.)
 func TestNativeVersionMatchesCoreVersion(t *testing.T) {
 	requireCabi(t)
 	got, err := ktav.NativeVersion()

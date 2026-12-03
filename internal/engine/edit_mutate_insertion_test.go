@@ -2,6 +2,41 @@ package engine
 
 import "testing"
 
+// Reference: rust@1f7c717 insert_nested_object_multiline_string_{lf,crlf}_exact_and_semantic.
+// Verbatim data lines with significant leading spaces must survive the
+// reindent of the inserted compound; only structural markers move.
+func TestInsertNestedObjectMultilineLeadingSpacesExactAndSemantic(t *testing.T) {
+	value := map[string]any{"text": "    four\n      six"}
+	semantic := objectWithEntries(oentry{"a", objectWithEntries(
+		oentry{"x", pvInt("1")},
+		oentry{"value", objectWithEntries(oentry{"text", pvStr("    four\n      six")})},
+	)})
+	cases := []struct{ name, source, want string }{
+		{
+			"lf",
+			"a: {\n    x: 1\n}\n",
+			"a: {\n    x: 1\n    value: {\n        text: ((\n    four\n      six\n        ))\n    }\n}\n",
+		},
+		{
+			"crlf",
+			"a: {\r\n    x: 1\r\n}\r\n",
+			"a: {\r\n    x: 1\r\n    value: {\r\n        text: ((\r\n    four\r\n      six\r\n        ))\r\n    }\r\n}\r\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := op().InsertValue(tc.source, "a.value", value)
+			if err != nil || got != tc.want {
+				t.Fatalf("InsertValue = %q, %v; want %q", got, err, tc.want)
+			}
+			doc, _, parseErr := parseDoc(got, false, false)
+			if parseErr != nil || !pvEqual(doc.(*pvalue), semantic) {
+				t.Fatalf("semantic tree mismatch: %v", parseErr)
+			}
+		})
+	}
+}
+
 func TestInsertMutationInlineLayoutRegressionsExactAndSemantic(t *testing.T) {
 	cases := []struct {
 		name, source, path, value, want string

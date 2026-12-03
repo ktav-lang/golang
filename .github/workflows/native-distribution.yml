@@ -16,7 +16,12 @@ env:
 
 jobs:
   windows-gnu:
-    uses: ./.github/workflows/windows-gnu-cabi-candidate.yml
+    # 0.9.0 RC candidate path: builds the CURRENT binding head from its
+    # own sources with the immutable git core c1d569f60b7f64fe94b5f022
+    # 082a52c0bcac194e and a freshly verified lock. The reviewed 0.8.1
+    # historical grant (windows-gnu-cabi-candidate.yml) stays untouched
+    # and is NOT claimed for this candidate.
+    uses: ./.github/workflows/windows-gnu-rc09.yml
     with:
       source-ref: ${{ inputs.source-ref }}
 
@@ -35,7 +40,7 @@ jobs:
             artifact: libktav_cabi.so
             use-zigbuild: true
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             asset: libktav_cabi-linux-arm64.so
             artifact: libktav_cabi.so
@@ -146,29 +151,37 @@ jobs:
         with:
           tool: cargo-zigbuild
 
-      - name: Verify published Rust core provenance
+      - name: Resolve and verify ktav core version and git revision
         shell: bash
         run: |
           set -euo pipefail
-          cargo generate-lockfile
-          cargo update -p ktav --precise 0.8.1
-          python3 - <<'PY'
-          import tomllib
-          with open('Cargo.lock', 'rb') as source:
-              packages = tomllib.load(source)['package']
-          core = [package for package in packages if package['name'] == 'ktav']
-          if len(core) != 1:
-              raise SystemExit('expected exactly one ktav core')
-          expected = {
-              'version': '0.8.1',
-              'source': 'registry+https://github.com/rust-lang/crates.io-index',
-              'checksum': '7140dfe2fa6c320e74768cd6a637828c2d26f81746254f4fcd805f3993bd3fd5',
-          }
-          for field, value in expected.items():
-              if core[0].get(field) != value:
-                  raise SystemExit(f'ktav {field} mismatch: {core[0].get(field)!r}')
-          print('published ktav 0.8.1 core provenance verified')
-          PY
+          # Fail-closed: bind the reviewed candidate lock bytes
+          # (ci/rc09-candidate.lock, parent-verified) - never generate.
+          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e" || { echo "reviewed candidate lock bytes differ"; exit 1; }
+          cp ci/rc09-candidate.lock Cargo.lock
+          want_ver="0.9.0"
+          want_src='git+https://github.com/ktav-lang/rust?rev=c1d569f60b7f64fe94b5f022082a52c0bcac194e#c1d569f60b7f64fe94b5f022082a52c0bcac194e'
+          lock_ver="$(awk -F'"' '
+            /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
+            /^[[:space:]]*name = "ktav"$/ { inktav=1 }
+            inktav && /^[[:space:]]*version = / { print $2; exit }
+          ' Cargo.lock)"
+          lock_src="$(awk -F'"' '
+            /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
+            /^[[:space:]]*name = "ktav"$/ { inktav=1 }
+            inktav && /^[[:space:]]*source = / { print $2; exit }
+          ' Cargo.lock)"
+          echo "Cargo.lock resolves ktav ${lock_ver} src ${lock_src}"
+          test "$lock_ver" = "$want_ver" || { echo "lock version mismatch: $lock_ver"; exit 1; }
+          test "$lock_src" = "$want_src" || { echo "lock source mismatch (want exact git source incl. resolved SHA): $lock_src"; exit 1; }
+          meta_json="$(cargo metadata --locked --format-version 1)"
+          ktav_count="$(printf '%s' "$meta_json" | jq '[.packages[] | select(.name == "ktav")] | length')"
+          test "$ktav_count" = "1" || { echo "cargo metadata resolved ${ktav_count} ktav packages, want exactly 1"; exit 1; }
+          meta_ver="$(printf '%s' "$meta_json" | jq -r '.packages[] | select(.name == "ktav") | .version')"
+          meta_src="$(printf '%s' "$meta_json" | jq -r '.packages[] | select(.name == "ktav") | .source')"
+          test "$meta_ver" = "$want_ver" || { echo "metadata version mismatch: $meta_ver"; exit 1; }
+          test "$meta_src" = "$want_src" || { echo "metadata source mismatch (want exact git source incl. resolved SHA): $meta_src"; exit 1; }
+          echo "provenance OK: ktav ${meta_ver} @ ${meta_src}"
 
       - uses: taiki-e/install-action@v2
         with:

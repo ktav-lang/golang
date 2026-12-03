@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/cabi"]
 
 [workspace.package]
-version = "0.8.1"
+version = "0.9.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ktav-lang/golang"
@@ -11,7 +11,8 @@ rust-version = "1.71"
 
 [workspace.dependencies]
 # Подготовка 0.9: immutable core pin с source-edit и ABI 2; пакет ещё не опубликован.
-ktav = { git = "https://github.com/ktav-lang/rust", rev = "8b6b45ffbd9e50e1588e8ab6b1ae5d422bbe8910" }
+# c1d569f60b7f64fe94b5f022082a52c0bcac194e — общий parent-approved core 0.9.0 (ABI 2).
+ktav = { git = "https://github.com/ktav-lang/rust", rev = "c1d569f60b7f64fe94b5f022082a52c0bcac194e" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 indexmap = "2"

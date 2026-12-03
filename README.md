@@ -207,7 +207,7 @@ func isFixedPoint(src string) (bool, error) {
 Without comments or blank lines, the result equals `CanonicalFromSource`
 for the same text.
 
-> **Unreleased (0.9 preparation):** These editing APIs and updated diagnostics are not included in published 0.8.1 packages. Native backends require the pinned 0.9 core (C ABI 2 for C-FFI); pure backends remain standalone.
+> **Unreleased (0.9 preparation):** These editing APIs and updated diagnostics are not included in published 0.8.1 packages. Native backends require the pinned 0.9 core (C ABI 2 for C-FFI), the immutable git revision `c1d569f60b7f64fe94b5f022082a52c0bcac194e` of `ktav-lang/rust` (ktav 0.9.0); pure backends remain standalone.
 
 ## Source editing
 

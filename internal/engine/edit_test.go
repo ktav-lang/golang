@@ -270,6 +270,15 @@ func editCheck(t *testing.T, source string, path []string, replacement any, expe
 	}
 }
 
+// Reference: rust@1f7c717 nested_object_multiline_string_replacement_{lf,crlf}_exact_and_semantic.
+func TestReplaceNestedObjectMultilineLeadingSpacesExactAndSemantic(t *testing.T) {
+	value := map[string]any{"text": "    four\n      six"}
+	editCheck(t, "a: {\n    value: old\n}\n", []string{"a", "value"}, value,
+		"a: {\n    value: {\n        text: ((\n    four\n      six\n        ))\n    }\n}\n")
+	editCheck(t, "a: {\r\n    value: old\r\n}\r\n", []string{"a", "value"}, value,
+		"a: {\r\n    value: {\r\n        text: ((\r\n    four\r\n      six\r\n        ))\r\n    }\r\n}\r\n")
+}
+
 // setTarget writes replacement at path (test-bug fatal on miss).
 func setTarget(root *pvalue, path []string, value *pvalue) {
 	cur := root
