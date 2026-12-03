@@ -515,7 +515,7 @@ jobs:
           name: go-cabi-gnu-rc-${{ matrix.target }}
           path: ${{ runner.temp }}/go-gnu-delivered
       - name: Stage exact verified RC DLL and full notice sidecars
-        shell: python
+        shell: bash
         env:
           KTAV_EXPECTED_SOURCE_REF: ${{ env.SOURCE_REF }}
           KTAV_TOOLING_REF: ${{ github.sha }}
@@ -525,7 +525,7 @@ jobs:
           python -I scripts/stage_go_gnu_release.py rc "$RUNNER_TEMP/go-gnu-delivered" "$RUNNER_TEMP/go-gnu-rc-release" '${{ matrix.target }}'
       - uses: actions/upload-artifact@v4
         with:
-          name: rc09-gnu-stage-${{ matrix.target }}
+          name: native-distribution-${{ matrix.target }}
           path: ${{ runner.temp }}/go-gnu-rc-release/
           if-no-files-found: error
 

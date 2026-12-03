@@ -32,6 +32,9 @@ abort 'missing reviewed SDK sha guard' unless rc_text.include?('fd5462b7f5d93b2f
 abort 'missing reviewed candidate lock pin' unless rc_text.include?('rc09-reviewed-lock-pin: 88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e')
 abort 'missing in-tree reviewed candidate lock path' unless rc_text.include?('ci/rc09-candidate.lock')
 abort 'missing RC release-role staging' unless rc_text.include?('stage_go_gnu_release.py rc') && rc_text.include?('stage-rc09-gnu')
+stage_steps = gnu_jobs.fetch('stage-rc09-gnu').fetch('steps')
+abort 'incorrect RC staging shell' unless stage_steps.any? { |s| s['shell'] == 'bash' && s['run'].to_s.include?('python -I scripts/stage_go_gnu_release.py rc') }
+abort 'missing collectable Windows artifacts' unless stage_steps.any? { |s| s['uses'].to_s.start_with?('actions/upload-artifact@') && s.dig('with', 'name') == 'native-distribution-${{ matrix.target }}' }
 abort 'missing independent RC source-SHA passing' unless rc_text.include?('KTAV_EXPECTED_SOURCE_REF')
 abort 'RC producer must strictly require the committed notice hook' unless rc_text.include?('candidate source must carry exactly one committed notice hook')
 abort 'missing CRT runtime notice preparation' unless rc_text.include?("cabi_gnullvm_notices.py', 'prepare'")
