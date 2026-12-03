@@ -60,7 +60,8 @@ class NativeDistributionContractTests(unittest.TestCase):
         self.reject(GNU, "cabi_gnullvm_notices.py', 'verify'", "cabi_gnullvm_notices.py', 'skip'", 'missing CRT runtime notice verification')
 
     def test_missing_lock_bootstrap_artifact_is_rejected(self):
-        self.reject(GNU, '          name: rc09-candidate-lock\n          path:', '          name: wrong-lock\n          path:', 'missing RC bootstrap role rc09-candidate-lock')
+        upload = '          name: rc09-candidate-lock\n          path: ${{ runner.temp }}/rc09-lock/\n'
+        self.reject(GNU, upload, upload.replace('name: rc09-candidate-lock', 'name: wrong-lock'), 'missing RC bootstrap role rc09-candidate-lock')
 
     def test_missing_rc_stage_roles_are_rejected(self):
         self.reject(GNU, 'stage_go_gnu_release.py rc', 'stage_go_gnu_release.py plain', 'missing RC release-role staging')
