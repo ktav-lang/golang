@@ -8,7 +8,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ['ci/check_native_distribution.rb', '.github/workflows/native-distribution.yml', '.github/workflows/windows-gnu-cabi-candidate.yml', '.github/workflows/native-distribution-check.yml', '.github/workflows/release.yml', 'scripts/stage_go_gnu_release.py']
-GNU = '.github/workflows/windows-gnu-cabi-candidate.yml'
+GNU = '.github/workflows/windows-gnu-rc09.yml'
+CALLER = '.github/workflows/native-distribution-check.yml'
 NATIVE = '.github/workflows/native-distribution.yml'
 
 
@@ -43,11 +44,23 @@ class NativeDistributionContractTests(unittest.TestCase):
     def test_missing_source_forwarding_is_rejected(self):
         self.reject(NATIVE, '      source-ref: ${{ inputs.source-ref }}\n', '      source-ref: fixed-unreviewed-source\n', 'GNU source is not forwarded')
 
-    def test_missing_consumer_success_gate_is_rejected(self):
-        self.reject(GNU, '    needs: [cabi-gnullvm, go-consumers]\n', '    needs: [cabi-gnullvm]\n', 'missing complete GNU consumer gate')
-
     def test_wrong_arm_runner_is_rejected(self):
         self.reject(GNU, '          - os: windows-11-arm\n', '          - os: windows-latest\n', 'incomplete genuine Go consumer matrix')
+
+    def test_missing_producer_dependency_is_rejected(self):
+        self.reject(GNU, '    needs: cabi-gnullvm-rc\n', '    needs: missing-producer\n', 'missing GNU producer dependency')
+
+    def test_pinned_historical_caller_sha_is_rejected(self):
+        self.reject(CALLER, 'source-ref: ${{ github.event.pull_request.head.sha }}', 'source-ref: dd7a14cc1c88199b5515f5c891100dd72ef211fd', 'not the explicit PR head commit')
+
+    def test_missing_sdk_sha_guard_is_rejected(self):
+        self.reject(GNU, 'fd5462b7f5d93b2ff981fcd3f9c7e427e47f3203c64ea91c27bcc444eebd74cd', 'unverified-sdk-archive', 'missing reviewed SDK sha guard')
+
+    def test_missing_crt_notice_verification_is_rejected(self):
+        self.reject(GNU, "cabi_gnullvm_notices.py', 'verify'", "cabi_gnullvm_notices.py', 'skip'", 'missing CRT runtime notice verification')
+
+    def test_missing_lock_bootstrap_artifact_is_rejected(self):
+        self.reject(GNU, 'rc09-candidate-lock', 'unverified-lock', 'missing RC bootstrap role rc09-candidate-lock')
 
     def test_missing_sidecar_role_is_rejected(self):
         self.reject('scripts/stage_go_gnu_release.py', "asset.name + '.NOTICE.manifest.json'", "asset.name + '.unexpected.json'", 'missing GNU delivery role .NOTICE.manifest.json')

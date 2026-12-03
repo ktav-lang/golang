@@ -25,13 +25,15 @@ import (
 )
 
 // LibVersion is the release tag the cached/downloaded `ktav_cabi`
-// artifacts are keyed on (in lockstep with the Go module tag at release
-// time; package versions are NOT bumped for 0.9). The REAL
-// compatibility gate is the exported C ABI shape: verifyABI requires
-// ktav_abi_version() == ExpectedABIVersion, so an old ABI-1 binary is
-// rejected with a clear version error no matter what its
-// ktav_version() string says.
-const LibVersion = "0.8.1"
+// artifacts are keyed on: the 0.9.0 candidate. The Go module itself gets
+// its published version ONLY from the release tag (no tag exists yet),
+// so users must stage the library via $KTAV_LIB_PATH / SetLibraryPath
+// until the 0.9.0 release is published. The REAL compatibility gate is
+// the exported C ABI shape: verifyABI requires ktav_abi_version() ==
+// ExpectedABIVersion, so an old ABI-1 binary is rejected with a clear
+// version error no matter what its ktav_version() string says, and a
+// staged library is always used offline (no download, no cache).
+const LibVersion = "0.9.0"
 
 // CoreVersion is the ktav core version the workspace cabi is pinned to
 // (0.9.0 from the parent-approved git pin); it is what ktav_version()

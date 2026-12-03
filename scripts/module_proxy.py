@@ -5,13 +5,13 @@ Layout follows `go help module-proxy` semantics for a proxy serving
 module zip files:
 
     <out>/github.com/ktav-lang/golang/@v/list          — one version per line
-    <out>/github.com/ktav-lang/golang/@v/v0.8.1.info   — {"Version","Time"}
-    <out>/github.com/ktav-lang/golang/@v/v0.8.1.mod    — raw go.mod
-    <out>/github.com/ktav-lang/golang/@v/v0.8.1.zip    — module zip
+    <out>/github.com/ktav-lang/golang/@v/v0.9.0-rc.1.info   — {"Version","Time"}
+    <out>/github.com/ktav-lang/golang/@v/v0.9.0-rc.1.mod    — raw go.mod
+    <out>/github.com/ktav-lang/golang/@v/v0.9.0-rc.1.zip    — module zip
 
 The zip layout is the one `go` requires for module zips downloaded from
 a proxy: every path is `<module>@<version>/<path>` with the module's
-go.mod at `github.com/ktav-lang/golang@v0.8.1/go.mod`.
+go.mod at `github.com/ktav-lang/golang@v0.9.0-rc.1/go.mod`.
 
 Usage: module_proxy.py <module-root> <version> <out-dir>
 

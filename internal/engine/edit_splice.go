@@ -736,16 +736,18 @@ func reindentDoc(doc, indent, eol string) string {
 	out.Grow(len(doc))
 	inVerbatim := false
 	for i, line := range lines {
-		if strings.HasPrefix(line, indentUnit) {
-			line = line[len(indentUnit):]
-		}
 		verbatimOpen := strings.HasSuffix(line, "((")
 		verbatimClose := trimMultilineWS(line) == "))"
 		if i > 0 {
 			out.WriteString(eol)
-			skipPrefix := inVerbatim || line == ""
+			skipPrefix := (inVerbatim && !verbatimClose) || line == ""
 			if !skipPrefix {
 				out.WriteString(indent)
+			}
+		}
+		if !inVerbatim || verbatimClose {
+			if strings.HasPrefix(line, indentUnit) {
+				line = line[len(indentUnit):]
 			}
 		}
 		out.WriteString(line)
