@@ -205,7 +205,7 @@ func isFixedPoint(src string) (bool, error) {
 
 没有注释和空行时，结果与同一文本的 `CanonicalFromSource` 相同。
 
-> **尚未发布（0.9 准备版本）：** 这些编辑 API 和更新后的诊断不包含在已发布的 0.8.1 包中。原生后端需要固定的 0.9 核心（C-FFI 使用 C ABI 2）；纯实现仍完全独立。
+> **尚未发布（0.9 准备版本）：** 这些编辑 API 和更新后的诊断不包含在已发布的 0.8.1 包中。原生后端需要固定的 0.9 核心（C-FFI 使用 C ABI 2），即 `ktav-lang/rust` 的不可变 git 修订版 `c1d569f60b7f64fe94b5f022082a52c0bcac194e`（ktav 0.9.0）；纯实现仍完全独立。
 
 ## 源码编辑
 

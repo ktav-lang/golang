@@ -10,7 +10,6 @@ package native
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -68,12 +67,20 @@ func TestResolvePathMissingStagedFailsClosed(t *testing.T) {
 // layout by pre-creating the v0.9.0 cache entry and checking resolvePath
 // uses it WITHOUT any network round trip (a download of the missing
 // release would fail; success proves the cache short-circuit).
+//
+// The test is fully isolated from its surroundings: the CI jobs stage
+// the built cabi via KTAV_LIB_PATH (and TestMain pins libPathOverride),
+// and the production priority override > env > cache is CORRECT — so
+// here both override and env are explicitly neutralised, and every
+// per-OS cache root (XDG on Linux, LOCALAPPDATA on Windows, HOME on
+// darwin, which ignores XDG) points into a scratch temp dir. Nothing is
+// written to the real user cache; production resolution order is not
+// touched.
 func TestResolvePathUsesVersionedCacheOffline(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Setenv("LOCALAPPDATA", t.TempDir())
-	} else {
-		t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	}
+	t.Setenv("KTAV_LIB_PATH", "")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	name, err := assetName()
 	if err != nil {
 		t.Skipf("no asset for this platform: %v", err)

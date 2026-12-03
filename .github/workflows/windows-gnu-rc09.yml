@@ -52,8 +52,76 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  rc09-lock:
+    # THE single responsible job for the canonical candidate lock: it
+    # generates the Cargo.lock from the candidate manifest, verifies the
+    # immutable git core (ktav 0.9.0 at c1d569f60b7f64fe94b5f022082a52
+    # c0bcac194e, full git source incl. resolved SHA) and uploads it as
+    # the unprivileged bootstrap artifact. The build matrix does NOT
+    # generate its own locks — it downloads this one and must prove
+    # byte-equality before any --locked build.
+    name: canonical rc09 candidate lock
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify exact candidate source revision
+        shell: python
+        run: |
+          import os, subprocess
+          revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          if revision != os.environ['SOURCE_REF']:
+              raise SystemExit('unexpected candidate source revision')
+          print('candidate source', revision)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Stage canonical rc09 candidate lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fail-closed reviewed lock: the canonical bytes are pinned
+          # in-tree at ci/rc09-candidate.lock (parent-verified from CI
+          # artifact 15702790231, sha256 88ad2259c6a1f53e64db3de777aec95
+          # e473789cdb53aff8053dd9b683b1e5a6e). Nothing is generated.
+          want_sha="88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e"
+          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "$want_sha" || { echo "reviewed candidate lock bytes differ"; exit 1; }
+          want_ver="0.9.0"
+          want_src='git+https://github.com/ktav-lang/rust?rev=c1d569f60b7f64fe94b5f022082a52c0bcac194e#c1d569f60b7f64fe94b5f022082a52c0bcac194e'
+          lock_ver="$(awk -F'"' '
+            /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
+            /^[[:space:]]*name = "ktav"$/ { inktav=1 }
+            inktav && /^[[:space:]]*version = / { print $2; exit }
+          ' ci/rc09-candidate.lock)"
+          lock_src="$(awk -F'"' '
+            /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
+            /^[[:space:]]*name = "ktav"$/ { inktav=1 }
+            inktav && /^[[:space:]]*source = / { print $2; exit }
+          ' ci/rc09-candidate.lock)"
+          echo "reviewed lock resolves ktav ${lock_ver} src ${lock_src}"
+          test "$lock_ver" = "$want_ver" || { echo "lock version mismatch: $lock_ver"; exit 1; }
+          test "$lock_src" = "$want_src" || { echo "lock source mismatch (want exact git source incl. resolved SHA): $lock_src"; exit 1; }
+          cp ci/rc09-candidate.lock Cargo.lock
+          meta_json="$(cargo metadata --locked --format-version 1)"
+          ktav_count="$(printf '%s' "$meta_json" | jq '[.packages[] | select(.name == "ktav")] | length')"
+          test "$ktav_count" = "1" || { echo "cargo metadata resolved ${ktav_count} ktav packages, want exactly 1"; exit 1; }
+          echo "provenance OK: reviewed candidate lock, ktav 0.9.0 @ ${want_src}"
+          mkdir -p "$RUNNER_TEMP/rc09-lock"
+          cp ci/rc09-candidate.lock "$RUNNER_TEMP/rc09-lock/Cargo.lock"
+          sha256sum ci/rc09-candidate.lock > "$RUNNER_TEMP/rc09-lock/Cargo.lock.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc09-candidate-lock
+          path: ${{ runner.temp }}/rc09-lock/
+          if-no-files-found: error
+
   cabi-gnullvm-rc:
     name: GNU C ABI RC / ${{ matrix.target }}
+    needs: rc09-lock
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
@@ -97,17 +165,26 @@ jobs:
         with:
           tool: cargo-about@0.9.3
 
-      # Provenance: the RESOLVED core must be the pinned immutable git
-      # core 0.9.0 at the exact parent-approved revision (full git
-      # source including the resolved checkout SHA). The lock is NOT
-      # reviewed yet (it can only be materialised in CI) — it is
-      # verified here, used --locked from this point, and uploaded as
-      # the unprivileged bootstrap artifact below for parent review.
-      - name: Generate, verify and stage candidate lock
+      # The matrix does NOT generate its own lock: it downloads the
+      # canonical rc09-candidate-lock from the responsible job, proves
+      # byte-equality against its own resolution, re-verifies the git
+      # core guard, and uses the canonical bytes --locked from here on.
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc09-candidate-lock
+          path: ${{ runner.temp }}/rc09-canonical
+      - name: Bind and verify the reviewed candidate lock
         shell: bash
         run: |
           set -euo pipefail
-          cargo generate-lockfile
+          # rc09-reviewed-lock-pin: 88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e
+          want_sha="88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e"
+          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "$want_sha" || { echo "reviewed candidate lock bytes differ"; exit 1; }
+          # Canonical git blob check: the Windows checkout must carry the
+          # exact committed bytes (LF, no autocrlf rewrites).
+          test "$(git show HEAD:ci/rc09-candidate.lock | sha256sum | awk '{print $1}')" = "$want_sha" || { echo "committed lock blob differs"; exit 1; }
+          cmp ci/rc09-candidate.lock "$RUNNER_TEMP/rc09-canonical/Cargo.lock"
+          cp ci/rc09-candidate.lock Cargo.lock
           want_ver="0.9.0"
           want_src='git+https://github.com/ktav-lang/rust?rev=c1d569f60b7f64fe94b5f022082a52c0bcac194e#c1d569f60b7f64fe94b5f022082a52c0bcac194e'
           lock_ver="$(awk -F'"' '
@@ -120,61 +197,60 @@ jobs:
             /^[[:space:]]*name = "ktav"$/ { inktav=1 }
             inktav && /^[[:space:]]*source = / { print $2; exit }
           ' Cargo.lock)"
-          echo "Cargo.lock resolves ktav ${lock_ver} src ${lock_src}"
           test "$lock_ver" = "$want_ver" || { echo "lock version mismatch: $lock_ver"; exit 1; }
           test "$lock_src" = "$want_src" || { echo "lock source mismatch (want exact git source incl. resolved SHA): $lock_src"; exit 1; }
           meta_json="$(cargo metadata --locked --format-version 1)"
           ktav_count="$(printf '%s' "$meta_json" | jq '[.packages[] | select(.name == "ktav")] | length')"
           test "$ktav_count" = "1" || { echo "cargo metadata resolved ${ktav_count} ktav packages, want exactly 1"; exit 1; }
-          meta_ver="$(printf '%s' "$meta_json" | jq -r '.packages[] | select(.name == "ktav") | .version')"
-          meta_src="$(printf '%s' "$meta_json" | jq -r '.packages[] | select(.name == "ktav") | .source')"
-          test "$meta_ver" = "$want_ver" || { echo "metadata version mismatch: $meta_ver"; exit 1; }
-          test "$meta_src" = "$want_src" || { echo "metadata source mismatch (want exact git source incl. resolved SHA): $meta_src"; exit 1; }
-          echo "provenance OK: ktav ${meta_ver} @ ${meta_src}"
-          mkdir -p "$RUNNER_TEMP/rc09-lock"
-          cp Cargo.lock "$RUNNER_TEMP/rc09-lock/Cargo.lock"
-          sha256sum Cargo.lock > "$RUNNER_TEMP/rc09-lock/Cargo.lock.sha256"
+          echo "provenance OK: reviewed candidate lock bound, ktav ${lock_ver} @ ${lock_src}"
           python - <<'PY'
           import hashlib, json, os, subprocess
           from pathlib import Path
           root = Path(os.environ['RUNNER_TEMP'])
           evidence = root / 'cabi-gnullvm-evidence'
           evidence.mkdir(parents=True, exist_ok=True)
+          # Exact head, verified independently: the checkout must BE
+          # SOURCE_REF and the lib.rs working-tree bytes must equal the
+          # committed git blob.
+          head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          if head != os.environ['SOURCE_REF']:
+              raise SystemExit('unexpected candidate source revision')
           source = Path('crates/cabi/src/lib.rs')
           original = source.read_bytes()
+          committed = subprocess.check_output(['git', 'show', 'HEAD:crates/cabi/src/lib.rs'])
+          if committed != original:
+              raise SystemExit('working tree lib.rs differs from the committed git blob')
           hook = b'include!(concat!(env!("OUT_DIR"), "/native_notices.rs"));'
-          if hook in original:
-              raise SystemExit('unexpected notice overlay in candidate source')
-          source.write_bytes(original + bytes([10, 10]) + hook + bytes([10]))
-          protected = ['Cargo.toml', 'crates', 'go.mod', 'go.sum', '*.go', 'internal', 'pure', 'tests', 'root-docs']
-          changed = set(subprocess.check_output(['git', 'diff', '--name-only', '--', *protected], text=True).splitlines())
-          changed.update(subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard', '--', *protected], text=True).splitlines())
-          if changed != {'crates/cabi/src/lib.rs'}:
-              raise SystemExit('candidate changed protected source beyond notice metadata')
           record = {
-              'source_ref': os.environ['SOURCE_REF'],
+              'source_ref': head,
               'tooling_ref': os.environ['GITHUB_SHA'],
               'candidate': '0.9.0-rc',
               'core_pin': 'c1d569f60b7f64fe94b5f022082a52c0bcac194e',
-              'original_cabi_source_sha256': hashlib.sha256(original).hexdigest(),
-              'packaged_cabi_source_sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
-              'overlay': {'crates/cabi/src/lib.rs': {'baseline_sha256': hashlib.sha256(original).hexdigest(), 'compiled_sha256': hashlib.sha256(source.read_bytes()).hexdigest()}},
+              'committed_lib_rs_sha256': hashlib.sha256(committed).hexdigest(),
           }
+          # On the RC the notice hook is ALREADY pinned by the current
+          # candidate source. There is NO append fallback: a missing or
+          # duplicated committed hook is fatal, and the working tree
+          # must equal the canonical git blob (canonical LF checkout is
+          # additionally re-proven by the byte comparison above).
+          if original.count(hook) != 1:
+              raise SystemExit('candidate source must carry exactly one committed notice hook')
+          record['hook'] = 'committed'
+          record['packaged_lib_rs_sha256'] = hashlib.sha256(source.read_bytes()).hexdigest()
+          protected = ['Cargo.toml', 'crates', 'go.mod', 'go.sum', '*.go', 'internal', 'pure', 'tests', 'root-docs']
+          changed = set(subprocess.check_output(['git', 'diff', '--name-only', '--', *protected], text=True).splitlines())
+          changed.update(subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard', '--', *protected], text=True).splitlines())
+          if changed != set():
+              raise SystemExit('candidate changed protected source beyond notice metadata')
           (root / 'cabi-gnullvm-source-overlay.json').write_text(json.dumps(record, sort_keys=True, indent=2) + '\n', encoding='utf-8')
           PY
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rc09-candidate-lock-${{ matrix.target }}
-          path: ${{ runner.temp }}/rc09-lock/
-          if-no-files-found: error
 
       - name: Verify notice and SDK input guards (contract + negative tests)
         shell: python
         run: |
           import subprocess
           import sys
-          for pattern in ['test_embedded_notices.py', 'test_rust_compiler_notices.py', 'test_cabi_gnullvm_notices.py']:
+          for pattern in ['test_embedded_notices.py', 'test_rust_compiler_notices.py', 'test_cabi_gnullvm_notices.py', 'test_rc09_stage_guards.py']:
               subprocess.run([sys.executable, '-I', '-m', 'unittest', 'discover', '-s', 'ci', '-p', pattern, '-v'], check=True)
           subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'ci', '-p', 'test_native_distribution_contract.py', '-v'], check=True)
 
@@ -363,7 +439,8 @@ jobs:
               raise SystemExit('candidate changed the generated Cargo lock')
           result = {'target': os.environ['CABI_TARGET'], 'candidate': '0.9.0-rc', 'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(), 'map_sha256': hashlib.sha256(link_map.read_bytes()).hexdigest(), 'machine': int(os.environ['CABI_MACHINE']), 'imports': imports, 'exports': [name.decode('ascii') for name in exports], 'sdk_legal_files': len(legal), 'coverage': 'Actual PE/input identity of the 0.9.0 RC; source-bound runtime/resource verification is recorded separately in native-runtime-verification.json.'}
           (evidence / 'native-verification.json').write_text(json.dumps(result, sort_keys=True, indent=2) + '\n', encoding='utf-8')
-          subprocess.run([sys.executable, '-I', 'scripts/cabi_gnullvm_notices.py', 'verify', str(evidence), str(binary), os.environ['CABI_TARGET']], check=True)
+          environment = {**os.environ, 'KTAV_EXPECTED_SOURCE_REF': os.environ['SOURCE_REF']}
+          subprocess.run([sys.executable, '-I', 'scripts/cabi_gnullvm_notices.py', 'verify', str(evidence), str(binary), os.environ['CABI_TARGET']], check=True, env=environment)
 
       - name: Load the actual x64 C ABI with SDK paths removed
         if: matrix.target == 'x86_64-pc-windows-gnullvm'
@@ -417,6 +494,42 @@ jobs:
             ${{ runner.temp }}/cabi-gnullvm-evidence/*.map
             ${{ runner.temp }}/cabi-gnullvm-evidence/*.lock
           if-no-files-found: warn
+
+  stage-rc09-gnu:
+    name: Stage GNU RC release roles / ${{ matrix.target }}
+    needs: [cabi-gnullvm-rc, go-consumers-rc]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-pc-windows-gnullvm, aarch64-pc-windows-gnullvm]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: go-cabi-gnu-rc-${{ matrix.target }}
+          path: ${{ runner.temp }}/go-gnu-delivered
+      - name: Stage exact verified RC DLL and full notice sidecars
+        shell: python
+        env:
+          KTAV_EXPECTED_SOURCE_REF: ${{ env.SOURCE_REF }}
+          KTAV_TOOLING_REF: ${{ github.sha }}
+          KTAV_RC_LOCK_SHA256: '88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e'
+          KTAV_RC_CORE_PIN: 'c1d569f60b7f64fe94b5f022082a52c0bcac194e'
+        run: |
+          python -I scripts/stage_go_gnu_release.py rc "$RUNNER_TEMP/go-gnu-delivered" "$RUNNER_TEMP/go-gnu-rc-release" '${{ matrix.target }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc09-gnu-stage-${{ matrix.target }}
+          path: ${{ runner.temp }}/go-gnu-rc-release/
+          if-no-files-found: error
 
   go-consumers-rc:
     name: Genuine Go GNU consumer RC / ${{ matrix.arch }}

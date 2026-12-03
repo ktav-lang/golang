@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ['ci/check_native_distribution.rb', '.github/workflows/native-distribution.yml', '.github/workflows/windows-gnu-cabi-candidate.yml', '.github/workflows/native-distribution-check.yml', '.github/workflows/release.yml', 'scripts/stage_go_gnu_release.py']
+FILES = ['ci/check_native_distribution.rb', '.github/workflows/native-distribution.yml', '.github/workflows/windows-gnu-cabi-candidate.yml', '.github/workflows/windows-gnu-rc09.yml', '.github/workflows/native-distribution-check.yml', '.github/workflows/release.yml', 'scripts/stage_go_gnu_release.py']
 GNU = '.github/workflows/windows-gnu-rc09.yml'
 CALLER = '.github/workflows/native-distribution-check.yml'
 NATIVE = '.github/workflows/native-distribution.yml'
@@ -60,7 +60,16 @@ class NativeDistributionContractTests(unittest.TestCase):
         self.reject(GNU, "cabi_gnullvm_notices.py', 'verify'", "cabi_gnullvm_notices.py', 'skip'", 'missing CRT runtime notice verification')
 
     def test_missing_lock_bootstrap_artifact_is_rejected(self):
-        self.reject(GNU, 'rc09-candidate-lock', 'unverified-lock', 'missing RC bootstrap role rc09-candidate-lock')
+        self.reject(GNU, 'Stage canonical rc09 candidate lock', 'Unverified lock staging', 'missing RC bootstrap role rc09-candidate-lock')
+
+    def test_missing_rc_stage_roles_are_rejected(self):
+        self.reject(GNU, 'stage_go_gnu_release.py rc', 'stage_go_gnu_release.py plain', 'missing RC release-role staging')
+
+    def test_lenient_committed_hook_is_rejected(self):
+        self.reject(GNU, 'candidate source must carry exactly one committed notice hook', 'notice hook is optional', 'RC producer must strictly require the committed notice hook')
+
+    def test_missing_reviewed_lock_pin_is_rejected(self):
+        self.reject(GNU, 'rc09-reviewed-lock-pin: 88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e', 'rc09-reviewed-lock-pin: unverified', 'missing reviewed candidate lock pin')
 
     def test_missing_sidecar_role_is_rejected(self):
         self.reject('scripts/stage_go_gnu_release.py', "asset.name + '.NOTICE.manifest.json'", "asset.name + '.unexpected.json'", 'missing GNU delivery role .NOTICE.manifest.json')

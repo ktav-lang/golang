@@ -15,12 +15,70 @@ env:
 
 jobs:
   # ------------------------------------------------------------------
+  # THE single responsible job for the canonical candidate lock. The
+  # reviewed bytes are pinned in-tree at ci/rc09-candidate.lock
+  # (parent-verified); this job re-verifies the exact sha256, re-checks
+  # the git-core guard and uploads the bytes as the unprivileged
+  # rc09-candidate-lock artifact. No lock is generated anywhere in CI;
+  # every consumer binds and byte-verifies these bytes (--locked).
+  # The historical 0.8.1 reviewed lock (ci/go-windows-gnu.lock) is NOT
+  # touched and never claimed for this candidate.
+  # ------------------------------------------------------------------
+  rc09-lock:
+    name: canonical rc09 candidate lock
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Stage canonical rc09 candidate lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          want_sha="88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e"
+          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "$want_sha" || { echo "reviewed candidate lock bytes differ"; exit 1; }
+          want_ver="0.9.0"
+          want_src='git+https://github.com/ktav-lang/rust?rev=c1d569f60b7f64fe94b5f022082a52c0bcac194e#c1d569f60b7f64fe94b5f022082a52c0bcac194e'
+          lock_ver="$(awk -F'"' '
+            /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
+            /^[[:space:]]*name = "ktav"$/ { inktav=1 }
+            inktav && /^[[:space:]]*version = / { print $2; exit }
+          ' ci/rc09-candidate.lock)"
+          lock_src="$(awk -F'"' '
+            /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
+            /^[[:space:]]*name = "ktav"$/ { inktav=1 }
+            inktav && /^[[:space:]]*source = / { print $2; exit }
+          ' ci/rc09-candidate.lock)"
+          echo "reviewed lock resolves ktav ${lock_ver} src ${lock_src}"
+          test "$lock_ver" = "$want_ver" || { echo "lock version mismatch: $lock_ver"; exit 1; }
+          test "$lock_src" = "$want_src" || { echo "lock source mismatch (want exact git source incl. resolved SHA): $lock_src"; exit 1; }
+          cp ci/rc09-candidate.lock Cargo.lock
+          meta_json="$(cargo metadata --locked --format-version 1)"
+          ktav_count="$(printf '%s' "$meta_json" | jq '[.packages[] | select(.name == "ktav")] | length')"
+          test "$ktav_count" = "1" || { echo "cargo metadata resolved ${ktav_count} ktav packages, want exactly 1"; exit 1; }
+          meta_ver="$(printf '%s' "$meta_json" | jq -r '.packages[] | select(.name == "ktav") | .version')"
+          meta_src="$(printf '%s' "$meta_json" | jq -r '.packages[] | select(.name == "ktav") | .source')"
+          test "$meta_ver" = "$want_ver" || { echo "metadata version mismatch: $meta_ver"; exit 1; }
+          test "$meta_src" = "$want_src" || { echo "metadata source mismatch (want exact git source incl. resolved SHA): $meta_src"; exit 1; }
+          echo "provenance OK: reviewed candidate lock, ktav ${meta_ver} @ ${meta_src}"
+          mkdir -p "$RUNNER_TEMP/rc09-lock"
+          cp ci/rc09-candidate.lock "$RUNNER_TEMP/rc09-lock/Cargo.lock"
+          sha256sum ci/rc09-candidate.lock > "$RUNNER_TEMP/rc09-lock/Cargo.lock.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc09-candidate-lock
+          path: ${{ runner.temp }}/rc09-lock/
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------
   # Build native library + run Go tests in one job per OS. The test
   # suite hardcodes both paths (cabi at `target/release/...`, spec at
   # `spec/versions/0.9/tests`) — no env wiring needed.
   # ------------------------------------------------------------------
   test:
     name: ${{ matrix.os }} / Go ${{ matrix.go }}
+    needs: rc09-lock
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -49,20 +107,24 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
 
-      # Provenance: prove the RESOLVED core is the pinned git core 0.9.0
-      # at the exact parent-approved revision. Order matters: resolve the
-      # lock FIRST (Cargo.lock is gitignored in this repo), VERIFY it,
-      # then build --locked so compilation is proven to use exactly the
-      # verified resolution. The Cargo.lock ktav entry must be EXACTLY
-      # version 0.9.0 with the full git source including the resolved
-      # checkout SHA (rev AND #SHA), and cargo metadata --locked must
-      # independently resolve exactly ONE ktav package at the same
-      # version/source. Any mismatch fails the job.
-      - name: Resolve and verify ktav core version and git revision
+      # Fail-closed binding of the REVIEWED candidate lock: the
+      # canonical bytes live in-tree at ci/rc09-candidate.lock
+      # (parent-verified from CI artifact 15702790231,
+      # sha256 88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683
+      # b1e5a6e). Nothing is generated; drift on either side is fatal.
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc09-candidate-lock
+          path: ${{ runner.temp }}/rc09-canonical
+
+      - name: Bind and verify the reviewed candidate lock
         shell: bash
         run: |
           set -euo pipefail
-          cargo generate-lockfile
+          want_sha="88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e"
+          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "$want_sha" || { echo "reviewed candidate lock bytes differ"; exit 1; }
+          cmp ci/rc09-candidate.lock "$RUNNER_TEMP/rc09-canonical/Cargo.lock"
+          cp ci/rc09-candidate.lock Cargo.lock
           want_ver="0.9.0"
           want_src='git+https://github.com/ktav-lang/rust?rev=c1d569f60b7f64fe94b5f022082a52c0bcac194e#c1d569f60b7f64fe94b5f022082a52c0bcac194e'
           lock_ver="$(awk -F'"' '
@@ -75,35 +137,12 @@ jobs:
             /^[[:space:]]*name = "ktav"$/ { inktav=1 }
             inktav && /^[[:space:]]*source = / { print $2; exit }
           ' Cargo.lock)"
-          echo "Cargo.lock resolves ktav ${lock_ver} src ${lock_src}"
           test "$lock_ver" = "$want_ver" || { echo "lock version mismatch: $lock_ver"; exit 1; }
           test "$lock_src" = "$want_src" || { echo "lock source mismatch (want exact git source incl. resolved SHA): $lock_src"; exit 1; }
-          # Independent resolution check: cargo metadata --locked must
-          # resolve EXACTLY ONE ktav package, at the same version and the
-          # same full git source (rejects a stale or hand-edited lockfile
-          # that no longer matches the manifest).
           meta_json="$(cargo metadata --locked --format-version 1)"
           ktav_count="$(printf '%s' "$meta_json" | jq '[.packages[] | select(.name == "ktav")] | length')"
           test "$ktav_count" = "1" || { echo "cargo metadata resolved ${ktav_count} ktav packages, want exactly 1"; exit 1; }
-          meta_ver="$(printf '%s' "$meta_json" | jq -r '.packages[] | select(.name == "ktav") | .version')"
-          meta_src="$(printf '%s' "$meta_json" | jq -r '.packages[] | select(.name == "ktav") | .source')"
-          test "$meta_ver" = "$want_ver" || { echo "metadata version mismatch: $meta_ver"; exit 1; }
-          test "$meta_src" = "$want_src" || { echo "metadata source mismatch (want exact git source incl. resolved SHA): $meta_src"; exit 1; }
-          echo "provenance OK: ktav ${meta_ver} @ ${meta_src}"
-          # Unprivileged bootstrap artifact: the verified git-core lock,
-          # materialised only here in CI, for the parent to review and
-          # later pin as the reviewed 0.9.0 candidate lock (no reviewed
-          # git-core lock exists in-tree yet).
-          mkdir -p "$RUNNER_TEMP/rc09-lock"
-          cp Cargo.lock "$RUNNER_TEMP/rc09-lock/Cargo.lock"
-          sha256sum Cargo.lock > "$RUNNER_TEMP/rc09-lock/Cargo.lock.sha256"
-
-      - name: Upload verified candidate lock bootstrap
-        uses: actions/upload-artifact@v4
-        with:
-          name: rc09-candidate-lock
-          path: ${{ runner.temp }}/rc09-lock/
-          if-no-files-found: error
+          echo "provenance OK: reviewed candidate lock bound, ktav ${lock_ver} @ ${lock_src}"
 
       - name: Build native library (locked to the verified lockfile)
         run: cargo build --release --locked -p ktav-cabi
@@ -144,10 +183,17 @@ jobs:
         with:
           go-version: "1.23"
 
+      - name: Bind the reviewed candidate lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e" || { echo "reviewed candidate lock bytes differ"; exit 1; }
+          cp ci/rc09-candidate.lock Cargo.lock
+
       # No --release: the debug build keeps the precondition checks that
       # release mode can optimize away.
-      - name: Build native library (debug)
-        run: cargo build -p ktav-cabi
+      - name: Build native library (debug, locked)
+        run: cargo build --locked -p ktav-cabi
 
       # main_test.go honours $KTAV_LIB_PATH, overriding the default
       # target/release/<cabi> probe path.
@@ -358,10 +404,21 @@ jobs:
           path: ${{ runner.temp }}/docs-regen.diff
           if-no-files-found: error
 
-      # MANDATORY and LAST: after the artifacts are safely uploaded, the
-      # drift check runs unconditionally — it FAILS while the committed
-      # artifacts lag the source units. The parent applies the reviewed
-      # rc09-generated-docs artifact, and only then does this check pass
-      # again. This is the required docs gate, never weakened.
+      # MANDATORY docs gate, run LAST and against a CLEAN CHECKOUT: a
+      # --check inside the regenerated tree is meaningless (it would
+      # compare generator output to itself). The clean tree still holds
+      # the COMMITTED artifacts, so this check fails exactly while they
+      # lag the source units. Artifacts above are already uploaded by
+      # the time this runs, so the parent always receives the generated
+      # docs regardless of the gate result. The parent applies the
+      # reviewed rc09-generated-docs artifact; only then does this gate
+      # pass again. Never weakened.
+      - name: Clean checkout for the mandatory drift gate
+        uses: actions/checkout@v4
+        with:
+          path: clean
+      - name: Install Node dependencies (clean tree)
+        run: npm ci --prefix clean
       - name: Generated docs are byte-identical to their source units
+        working-directory: clean
         run: node scripts/build-docs.mjs --check

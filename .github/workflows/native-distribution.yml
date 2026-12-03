@@ -155,7 +155,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo generate-lockfile
+          # Fail-closed: bind the reviewed candidate lock bytes
+          # (ci/rc09-candidate.lock, parent-verified) - never generate.
+          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e" || { echo "reviewed candidate lock bytes differ"; exit 1; }
+          cp ci/rc09-candidate.lock Cargo.lock
           want_ver="0.9.0"
           want_src='git+https://github.com/ktav-lang/rust?rev=c1d569f60b7f64fe94b5f022082a52c0bcac194e#c1d569f60b7f64fe94b5f022082a52c0bcac194e'
           lock_ver="$(awk -F'"' '
