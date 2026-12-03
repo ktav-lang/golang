@@ -60,7 +60,7 @@ class NativeDistributionContractTests(unittest.TestCase):
         self.reject(GNU, "cabi_gnullvm_notices.py', 'verify'", "cabi_gnullvm_notices.py', 'skip'", 'missing CRT runtime notice verification')
 
     def test_missing_lock_bootstrap_artifact_is_rejected(self):
-        self.reject(GNU, 'Stage canonical rc09 candidate lock', 'Unverified lock staging', 'missing RC bootstrap role rc09-candidate-lock')
+        self.reject(GNU, '          name: rc09-candidate-lock\n          path:', '          name: wrong-lock\n          path:', 'missing RC bootstrap role rc09-candidate-lock')
 
     def test_missing_rc_stage_roles_are_rejected(self):
         self.reject(GNU, 'stage_go_gnu_release.py rc', 'stage_go_gnu_release.py plain', 'missing RC release-role staging')
@@ -72,7 +72,7 @@ class NativeDistributionContractTests(unittest.TestCase):
         self.reject(GNU, 'rc09-reviewed-lock-pin: 88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e', 'rc09-reviewed-lock-pin: unverified', 'missing reviewed candidate lock pin')
 
     def test_missing_sidecar_role_is_rejected(self):
-        self.reject('scripts/stage_go_gnu_release.py', "asset.name + '.NOTICE.manifest.json'", "asset.name + '.unexpected.json'", 'missing GNU delivery role .NOTICE.manifest.json')
+        self.reject('scripts/stage_go_gnu_release.py', "manifest_path = output / (asset.name + '.NOTICE.manifest.json')", "manifest_path = output / (asset.name + '.unexpected.json')", 'missing RC manifest sidecar')
 
     def test_missing_publication_dependency_is_rejected(self):
         self.reject('.github/workflows/release.yml', '    needs: build-native\n', '    needs: missing-native\n', 'missing native publication gate')

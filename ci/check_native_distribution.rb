@@ -37,6 +37,8 @@ abort 'RC producer must strictly require the committed notice hook' unless rc_te
 abort 'missing CRT runtime notice preparation' unless rc_text.include?("cabi_gnullvm_notices.py', 'prepare'")
 abort 'missing CRT runtime notice verification' unless rc_text.include?("cabi_gnullvm_notices.py', 'verify'")
 abort 'missing asset sha256 sidecar role' unless rc_text.include?('.sha256')
+lock_uploads = gnu_jobs.fetch('rc09-lock').fetch('steps').select { |step| step['uses'].to_s.start_with?('actions/upload-artifact@') && step.dig('with', 'name') == 'rc09-candidate-lock' }
+abort 'missing RC bootstrap role rc09-candidate-lock' unless lock_uploads.size == 1 && lock_uploads.first.dig('with', 'if-no-files-found') == 'error'
 %w[rc09-candidate-lock go-cabi-gnu-rc-].each do |role|
   abort "missing RC bootstrap role #{role}" unless rc_text.include?(role)
 end
@@ -46,6 +48,8 @@ consumer_jobs.each do |item|
   abort 'incomplete RC consumer CPU matrix' unless archs.sort == %w[arm64 x64].sort
 end
 stager = File.read('scripts/stage_go_gnu_release.py')
+rc_stager = stager.split('def stage_rc(', 2).last
+abort 'missing RC manifest sidecar' unless rc_stager.include?("manifest_path = output / (asset.name + '.NOTICE.manifest.json')")
 %w[ktav_cabi-windows-amd64.dll ktav_cabi-windows-arm64.dll .NOTICE.json .NOTICE.manifest.json check_embedded_notices.py source_ref target].each do |role|
   abort "missing GNU delivery role #{role}" unless stager.include?(role)
 end
