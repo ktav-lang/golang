@@ -788,7 +788,7 @@ func editLineIndent(text string, pos int) string {
 	if n := strings.LastIndexAny(text[:pos], "\n\r"); n >= 0 {
 		start = n + 1
 	}
-	if start == 0 && strings.HasPrefix(text, "﻿") {
+	if start == 0 && strings.HasPrefix(text, "\uFEFF") {
 		start = 3
 	}
 	end := start
