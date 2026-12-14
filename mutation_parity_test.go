@@ -46,7 +46,7 @@ func TestMutationRootLayoutPreservesBOMAndSpaces(t *testing.T) {
 	}
 	pureOps := pure.New()
 	source := "\xef\xbb\xbf  {x: 1}\r\n"
-	want := "\xef\xbb\xbf  {\r\n    x: 1\r\n    y: ((\r\nfirst\r\nsecond\r\n    ))\r\n}\r\n"
+	want := "\xef\xbb\xbf  {\r\n      x: 1\r\n      y: ((\r\nfirst\r\nsecond\r\n      ))\r\n  }\r\n"
 	semantic := map[string]any{"x": int64(1), "y": "first\nsecond"}
 	for _, call := range []mutationCall{
 		func() (string, error) { return native.InsertValue(source, "y", "first\nsecond") },

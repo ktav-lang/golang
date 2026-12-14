@@ -375,7 +375,7 @@ func editLineEnd(s string, pos int) int {
 	return len(s)
 }
 func inlineRemovalRange(text string, root *editNode, segs []string, slot *editSlot) (int, int, bool) {
-	parent := root
+	parent, physical := root, root
 	for _, s := range segs[:len(segs)-1] {
 		if parent.kind == kObj {
 			parent = parent.child(s)
@@ -391,7 +391,11 @@ func inlineRemovalRange(text string, root *editNode, segs []string, slot *editSl
 		if parent == nil {
 			return 0, 0, false
 		}
+		if parent.slot != nil {
+			physical = parent
+		}
 	}
+	parent = physical
 	var a, b int
 	if parent.slot != nil {
 		a, b = parent.slot.b0, parent.slot.b1

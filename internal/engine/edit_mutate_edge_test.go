@@ -26,14 +26,20 @@ func TestRemoveRootArrayLeadingTriviaExactAndSemantic(t *testing.T) {
 	}
 }
 
-func TestInlineDottedLeafWithoutParentSlotUnsupported(t *testing.T) {
+func TestInlineDottedLeafWithoutParentSlot(t *testing.T) {
 	source := "cfg: {a.b: 1, a.c: 2}\n"
+	for _, call := range []func() (string, error){
+		func() (string, error) { return op().RemoveValue(source, "cfg.a.b") },
+		func() (string, error) { return op().RemoveValueSegments(source, []string{"cfg", "a", "b"}) },
+	} {
+		if got, err := call(); err != nil || got != "cfg: {a.c: 2}\n" {
+			t.Fatalf("remove: %q, %v", got, err)
+		}
+	}
 	for _, tc := range []struct {
 		name string
 		call func() (string, error)
 	}{
-		{"remove/textual", func() (string, error) { return op().RemoveValue(source, "cfg.a.b") }},
-		{"remove/segments", func() (string, error) { return op().RemoveValueSegments(source, []string{"cfg", "a", "b"}) }},
 		{"insert/textual", func() (string, error) { return op().InsertValue(source, "cfg.a.d", int64(3)) }},
 		{"insert/segments", func() (string, error) { return op().InsertValueSegments(source, []string{"cfg", "a", "d"}, int64(3)) }},
 	} {

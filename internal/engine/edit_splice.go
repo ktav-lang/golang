@@ -56,7 +56,7 @@ func applyEdit(text string, original *pvalue, segments []string, repl *pvalue) (
 	if target == nil {
 		return "", editNotFound()
 	}
-	if pvEqual(target, repl) {
+	if pvEqualKeyOrder(target, repl) {
 		return text, nil // byte-identical no-op, even noncanonical spelling
 	}
 	root, rootExplicit, terr := buildEditTree(text)
@@ -200,7 +200,7 @@ func applyEdit(text string, original *pvalue, segments []string, repl *pvalue) (
 	if takeErr != nil {
 		return "", editUnsupported("semantic mismatch after splice: patched target not addressable")
 	}
-	targetMatches := pvEqual(actual, repl)
+	targetMatches := pvEqualKeyOrder(actual, repl)
 	expected := original
 	if _, terr := editTakeTarget(expected, segments); terr != nil {
 		return "", editUnsupported("semantic mismatch after splice: source target not addressable")
@@ -208,7 +208,7 @@ func applyEdit(text string, original *pvalue, segments []string, repl *pvalue) (
 	if !targetMatches {
 		return "", editUnsupported("semantic mismatch after splice: patched target differs from replacement")
 	}
-	if !pvEqual(newTree, expected) {
+	if !pvEqualKeyOrder(newTree, expected) {
 		return "", editUnsupported("semantic mismatch after splice: rest of the tree changed")
 	}
 	return adjusted, nil
