@@ -77,7 +77,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "ktav"
 version = "0.9.0"
-source = "git+https://github.com/ktav-lang/rust?rev=c1d569f60b7f64fe94b5f022082a52c0bcac194e#c1d569f60b7f64fe94b5f022082a52c0bcac194e"
+source = "git+https://github.com/ktav-lang/rust?rev=125daa50887cd38426ab504c6886588b5a9a1bc5#125daa50887cd38426ab504c6886588b5a9a1bc5"
 dependencies = [
  "bumpalo",
  "compact_str",

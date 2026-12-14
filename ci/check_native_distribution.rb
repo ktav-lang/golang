@@ -29,7 +29,7 @@ abort 'incomplete genuine Go consumer matrix' unless actual.sort == required.sor
 # x64 AND arm64 consumers, and the unprivileged lock bootstrap artifact.
 rc_text = File.read(gnu_path)
 abort 'missing reviewed SDK sha guard' unless rc_text.include?('fd5462b7f5d93b2ff981fcd3f9c7e427e47f3203c64ea91c27bcc444eebd74cd')
-abort 'missing reviewed candidate lock pin' unless rc_text.include?('rc09-reviewed-lock-pin: 88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e')
+abort 'missing reviewed candidate lock pin' unless rc_text.include?('rc09-reviewed-lock-pin: 57c32ef3f8b3ef60ddb657b4e7b3e36322a5f2a566ad83475ae5bf12ab96db6b')
 abort 'missing in-tree reviewed candidate lock path' unless rc_text.include?('ci/rc09-candidate.lock')
 abort 'missing RC release-role staging' unless rc_text.include?('stage_go_gnu_release.py rc') && rc_text.include?('stage-rc09-gnu')
 stage_steps = gnu_jobs.fetch('stage-rc09-gnu').fetch('steps')

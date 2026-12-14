@@ -70,7 +70,7 @@ class NativeDistributionContractTests(unittest.TestCase):
         self.reject(GNU, 'candidate source must carry exactly one committed notice hook', 'notice hook is optional', 'RC producer must strictly require the committed notice hook')
 
     def test_missing_reviewed_lock_pin_is_rejected(self):
-        self.reject(GNU, 'rc09-reviewed-lock-pin: 88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e', 'rc09-reviewed-lock-pin: unverified', 'missing reviewed candidate lock pin')
+        self.reject(GNU, 'rc09-reviewed-lock-pin: 57c32ef3f8b3ef60ddb657b4e7b3e36322a5f2a566ad83475ae5bf12ab96db6b', 'rc09-reviewed-lock-pin: unverified', 'missing reviewed candidate lock pin')
 
     def test_missing_sidecar_role_is_rejected(self):
         self.reject('scripts/stage_go_gnu_release.py', "manifest_path = output / (asset.name + '.NOTICE.manifest.json')", "manifest_path = output / (asset.name + '.unexpected.json')", 'missing RC manifest sidecar')

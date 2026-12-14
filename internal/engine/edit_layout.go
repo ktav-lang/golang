@@ -16,7 +16,7 @@ import (
 
 // layoutAdjust expands the minimum chain of containing inline wrappers
 // when the patched line would exceed the readability thresholds.
-func layoutAdjust(source, candidate string, root *editNode, segments []string, repl *pvalue, from, to, inserted int) (string, *Error) {
+func layoutAdjust(source, candidate string, root *editNode, segments []string, repl *pvalue, from, to, inserted int, rawPair bool) (string, *Error) {
 	ownerStart, ownerEnd, ok, lerr := inlineOwner(source, root, segments, from)
 	if lerr != nil {
 		return "", lerr
@@ -40,7 +40,7 @@ func layoutAdjust(source, candidate string, root *editNode, segments []string, r
 	if limit < 100 {
 		limit = 100
 	}
-	force, ferr := requiresBlock(repl, 0)
+	force, ferr := requiresBlock(repl, 0, rawPair)
 	if ferr != nil {
 		return "", ferr
 	}
@@ -68,7 +68,7 @@ func layoutAdjust(source, candidate string, root *editNode, segments []string, r
 // layoutAdjustInsert keeps insertion's inline candidate when standalone block
 // encoding is impossible. mutateInsert performs the mandatory semantic check.
 func layoutAdjustInsert(source, candidate string, root *editNode, segments []string, repl *pvalue, from, to, inserted int) (string, *Error) {
-	adjusted, err := layoutAdjust(source, candidate, root, segments, repl, from, to, inserted)
+	adjusted, err := layoutAdjust(source, candidate, root, segments, repl, from, to, inserted, false)
 	if !blockEncodable(repl) {
 		return candidate, nil
 	}
@@ -149,7 +149,7 @@ func editPhysicalLineEnd(text string, pos int) int {
 
 // requiresBlock reports whether the replacement contains a string that
 // cannot stay inline: multiline, or dense escapes with >=25% overhead.
-func requiresBlock(value *pvalue, depth int) (bool, *Error) {
+func requiresBlock(value *pvalue, depth int, rawPair bool) (bool, *Error) {
 	if depth > maxInlineDepth {
 		return false, editUnsupported("replacement nesting exceeds inline depth limit (128)")
 	}
@@ -159,7 +159,7 @@ func requiresBlock(value *pvalue, depth int) (bool, *Error) {
 		if strings.ContainsAny(s, "\n\r") {
 			return true, nil
 		}
-		encoded := encodeInlineString(s, false)
+		encoded := encodeInlineString(s, !rawPair && needsRawMarker(s))
 		escapes := 0
 		for i := 0; i < len(encoded); i++ {
 			if encoded[i] == '\\' {
@@ -179,14 +179,14 @@ func requiresBlock(value *pvalue, depth int) (bool, *Error) {
 		return escapes >= 4 && overhead >= ceil, nil
 	case kObj:
 		for _, e := range value.obj.entries {
-			if ok, err := requiresBlock(e.val, depth+1); ok || err != nil {
+			if ok, err := requiresBlock(e.val, depth+1, false); ok || err != nil {
 				return ok, err
 			}
 		}
 		return false, nil
 	case kArr:
 		for _, item := range value.arr {
-			if ok, err := requiresBlock(item, depth+1); ok || err != nil {
+			if ok, err := requiresBlock(item, depth+1, false); ok || err != nil {
 				return ok, err
 			}
 		}
@@ -250,6 +250,9 @@ func expandInline(body, indent, eol string, limit int, changedFrom, changedTo in
 		part = trimInline(part)
 		if part == "" {
 			continue
+		}
+		if isObject && strings.HasPrefix(part, "##") {
+			return "", false, nil
 		}
 		offset := strings.Index(body[cursor:], part)
 		if offset < 0 {

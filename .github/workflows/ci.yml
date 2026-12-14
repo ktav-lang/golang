@@ -36,10 +36,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          want_sha="88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e"
+          want_sha="57c32ef3f8b3ef60ddb657b4e7b3e36322a5f2a566ad83475ae5bf12ab96db6b"
           test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "$want_sha" || { echo "reviewed candidate lock bytes differ"; exit 1; }
           want_ver="0.9.0"
-          want_src='git+https://github.com/ktav-lang/rust?rev=c1d569f60b7f64fe94b5f022082a52c0bcac194e#c1d569f60b7f64fe94b5f022082a52c0bcac194e'
+          want_src='git+https://github.com/ktav-lang/rust?rev=125daa50887cd38426ab504c6886588b5a9a1bc5#125daa50887cd38426ab504c6886588b5a9a1bc5'
           lock_ver="$(awk -F'"' '
             /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
             /^[[:space:]]*name = "ktav"$/ { inktav=1 }
@@ -97,8 +97,8 @@ jobs:
 
       - name: Pin spec submodule to 0.9 (source-edit / diagnostics 0.9)
         run: |
-          git -C spec fetch --depth 1 origin a45275688557dc9ecc24a82afb491dd46e615d4d
-          git -C spec checkout --detach a45275688557dc9ecc24a82afb491dd46e615d4d
+          git -C spec fetch --depth 1 origin e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76
+          git -C spec checkout --detach e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -121,12 +121,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          want_sha="88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e"
+          want_sha="57c32ef3f8b3ef60ddb657b4e7b3e36322a5f2a566ad83475ae5bf12ab96db6b"
           test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "$want_sha" || { echo "reviewed candidate lock bytes differ"; exit 1; }
           cmp ci/rc09-candidate.lock "$RUNNER_TEMP/rc09-canonical/Cargo.lock"
           cp ci/rc09-candidate.lock Cargo.lock
           want_ver="0.9.0"
-          want_src='git+https://github.com/ktav-lang/rust?rev=c1d569f60b7f64fe94b5f022082a52c0bcac194e#c1d569f60b7f64fe94b5f022082a52c0bcac194e'
+          want_src='git+https://github.com/ktav-lang/rust?rev=125daa50887cd38426ab504c6886588b5a9a1bc5#125daa50887cd38426ab504c6886588b5a9a1bc5'
           lock_ver="$(awk -F'"' '
             /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
             /^[[:space:]]*name = "ktav"$/ { inktav=1 }
@@ -169,8 +169,8 @@ jobs:
 
       - name: Pin spec submodule to 0.9 (source-edit / diagnostics 0.9)
         run: |
-          git -C spec fetch --depth 1 origin a45275688557dc9ecc24a82afb491dd46e615d4d
-          git -C spec checkout --detach a45275688557dc9ecc24a82afb491dd46e615d4d
+          git -C spec fetch --depth 1 origin e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76
+          git -C spec checkout --detach e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76
 
       - uses: dtolnay/rust-toolchain@stable
       # Distinct cache key: debug artifacts must not collide with the
@@ -187,7 +187,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e" || { echo "reviewed candidate lock bytes differ"; exit 1; }
+          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "57c32ef3f8b3ef60ddb657b4e7b3e36322a5f2a566ad83475ae5bf12ab96db6b" || { echo "reviewed candidate lock bytes differ"; exit 1; }
           cp ci/rc09-candidate.lock Cargo.lock
 
       # No --release: the debug build keeps the precondition checks that
@@ -223,8 +223,8 @@ jobs:
 
       - name: Pin spec submodule to 0.9 (source-edit / diagnostics 0.9)
         run: |
-          git -C spec fetch --depth 1 origin a45275688557dc9ecc24a82afb491dd46e615d4d
-          git -C spec checkout --detach a45275688557dc9ecc24a82afb491dd46e615d4d
+          git -C spec fetch --depth 1 origin e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76
+          git -C spec checkout --detach e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76
 
       - uses: actions/setup-go@v5
         with:
@@ -259,8 +259,8 @@ jobs:
 
       - name: Pin spec submodule to 0.9 (source-edit / diagnostics 0.9)
         run: |
-          git -C spec fetch --depth 1 origin a45275688557dc9ecc24a82afb491dd46e615d4d
-          git -C spec checkout --detach a45275688557dc9ecc24a82afb491dd46e615d4d
+          git -C spec fetch --depth 1 origin e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76
+          git -C spec checkout --detach e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76
 
       - uses: actions/setup-go@v5
         with:

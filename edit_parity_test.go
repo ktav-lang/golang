@@ -6,6 +6,9 @@ package ktav_test
 // behind the native path) fails here.
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	ktav "github.com/ktav-lang/golang"
@@ -206,4 +209,36 @@ func TestEditValueNativePureParity(t *testing.T) {
 			t.Fatalf("output divergence\nwant:   %q\nnative: %q\npure:   %q", want, gotNative, gotPure)
 		}
 	})
+}
+
+func checkLayout09(t *testing.T, edit func(string, string, any) (string, error)) {
+	b, err := os.ReadFile(filepath.Join(specTestsDir, "..", "regressions", "layout_wire.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases struct {
+		Layout [][3]string `json:"layout"`
+	}
+	if err := json.Unmarshal(b, &cases); err != nil || len(cases.Layout) != 14 {
+		t.Fatalf("layout: %v, count %d", err, len(cases.Layout))
+	}
+	for _, c := range cases.Layout {
+		got, err := edit(c[0], "cfg.k", c[1])
+		if err != nil || got != c[2] {
+			t.Fatalf("%q: got %q (%v), want %q", c[1], got, err, c[2])
+		}
+	}
+}
+
+func TestLayout09Pure(t *testing.T) {
+	checkLayout09(t, pure.New().EditValue)
+}
+
+func TestLayout09Native(t *testing.T) {
+	requireCabi(t)
+	ops, err := ktav.New(ktav.BackendNative)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkLayout09(t, ops.EditValue)
 }

@@ -184,7 +184,7 @@ func applyEdit(text string, original *pvalue, segments []string, repl *pvalue) (
 	result.WriteString(text[b1:])
 	candidate := result.String()
 
-	adjusted, lerr := layoutAdjust(text, candidate, root, segments, repl, from, b1, insertionLen)
+	adjusted, lerr := layoutAdjust(text, candidate, root, segments, repl, from, b1, insertionLen, existingRaw)
 	if lerr != nil {
 		return "", lerr
 	}

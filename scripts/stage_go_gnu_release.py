@@ -11,8 +11,8 @@ import os
 
 SOURCE = 'dd7a14cc1c88199b5515f5c891100dd72ef211fd'
 TARGETS = {'x86_64-pc-windows-gnullvm': 'ktav_cabi-windows-amd64.dll', 'aarch64-pc-windows-gnullvm': 'ktav_cabi-windows-arm64.dll'}
-RC_LOCK_SHA256 = '88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e'
-RC_CORE_PIN = 'c1d569f60b7f64fe94b5f022082a52c0bcac194e'
+RC_LOCK_SHA256 = '57c32ef3f8b3ef60ddb657b4e7b3e36322a5f2a566ad83475ae5bf12ab96db6b'
+RC_CORE_PIN = '125daa50887cd38426ab504c6886588b5a9a1bc5'
 
 
 def rc_identity_checks(source, runtime, identity, evidence_lock_sha256, expected_source_ref, expected_target, lock_sha256=RC_LOCK_SHA256, core_pin=RC_CORE_PIN):

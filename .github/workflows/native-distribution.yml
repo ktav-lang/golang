@@ -17,7 +17,7 @@ env:
 jobs:
   windows-gnu:
     # 0.9.0 RC candidate path: builds the CURRENT binding head from its
-    # own sources with the immutable git core c1d569f60b7f64fe94b5f022
+    # own sources with the immutable git core 125daa560b7f64fe94b5f022
     # 082a52c0bcac194e and a freshly verified lock. The reviewed 0.8.1
     # historical grant (windows-gnu-cabi-candidate.yml) stays untouched
     # and is NOT claimed for this candidate.
@@ -157,10 +157,10 @@ jobs:
           set -euo pipefail
           # Fail-closed: bind the reviewed candidate lock bytes
           # (ci/rc09-candidate.lock, parent-verified) - never generate.
-          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e" || { echo "reviewed candidate lock bytes differ"; exit 1; }
+          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "57c32ef3f8b3ef60ddb657b4e7b3e36322a5f2a566ad83475ae5bf12ab96db6b" || { echo "reviewed candidate lock bytes differ"; exit 1; }
           cp ci/rc09-candidate.lock Cargo.lock
           want_ver="0.9.0"
-          want_src='git+https://github.com/ktav-lang/rust?rev=c1d569f60b7f64fe94b5f022082a52c0bcac194e#c1d569f60b7f64fe94b5f022082a52c0bcac194e'
+          want_src='git+https://github.com/ktav-lang/rust?rev=125daa50887cd38426ab504c6886588b5a9a1bc5#125daa50887cd38426ab504c6886588b5a9a1bc5'
           lock_ver="$(awk -F'"' '
             /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
             /^[[:space:]]*name = "ktav"$/ { inktav=1 }
