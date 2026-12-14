@@ -1,6 +1,6 @@
 package ktav_test
 
-// Spec 0.9 diagnostics regression runner: the 72 new invalid/diagnostics09
+// Spec 0.9 diagnostics regression runner: the 75 new invalid/diagnostics09
 // fixtures (30 EOF + 42 malformed UTF-8) must produce the pinned error
 // class AND the pinned expected_location (1-based line, raw-byte UTF-8
 // start, exactly one of exact end / minimum_end) on BOTH backends. The

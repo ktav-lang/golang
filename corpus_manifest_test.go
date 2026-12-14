@@ -42,7 +42,7 @@ var spec08Counts = map[string]int{
 
 // spec09Counts pins the 0.9 corpus (427 fixtures). The invalid category
 // grew to 165 with the 75 new diagnostics09 source diagnostics (30 EOF
-// + 42 malformed UTF-8); every other category is frozen from 0.8.
+// + 42 malformed UTF-8 + 3 escape spans); valid gained 12 cases.
 var spec09Counts = map[string]int{
 	"valid": 240, "invalid": 165, "unrepresentable": 5,
 	"parseable-unrepresentable": 4, "strict-lossy": 13,
@@ -51,7 +51,7 @@ var spec09Counts = map[string]int{
 // diagnostics09Count is the pinned number of 0.9 diagnostics09 fixtures
 // under invalid/. The spec09 regression runner fails when the pinned
 // gitlink carries a different set.
-const diagnostics09Count = 72
+const diagnostics09Count = 75
 
 func validateSpec09Corpus(root string) error {
 	manifest, err := loadCorpusManifest(root)

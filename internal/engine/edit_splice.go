@@ -788,9 +788,16 @@ func editLineIndent(text string, pos int) string {
 	if n := strings.LastIndexAny(text[:pos], "\n\r"); n >= 0 {
 		start = n + 1
 	}
+	if start == 0 && strings.HasPrefix(text, "﻿") {
+		start = 3
+	}
 	end := start
-	for end < len(text) && (text[end] == ' ' || text[end] == '\t') {
-		end++
+	for end < len(text) {
+		n := inlineWSAt(text, end)
+		if n == 0 {
+			break
+		}
+		end += n
 	}
 	return text[start:end]
 }
