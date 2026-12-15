@@ -85,7 +85,7 @@ func parseDoc(src string, strict, trivia bool) (root any, leading []tline, err *
 			span := herr.Span
 			body := []byte(src[span.Start:span.End])
 			for i := 0; i < len(body); {
-				if body[i] != '\' {
+				if body[i] != '\\' {
 					i++
 					continue
 				}

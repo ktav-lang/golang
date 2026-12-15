@@ -728,32 +728,42 @@ func reindentDoc(doc, indent, eol string) string {
 	}
 	var out strings.Builder
 	out.Grow(len(doc))
-	inVerbatim := false
+	var containers []string
+	closer := ""
 	for i, line := range lines {
-		trimmed := trimInline(line)
-		verbatimOpen := trimmed == "(("
-		if colon := indexUnescapedColon(trimmed); colon >= 0 {
-			verbatimOpen = trimInline(trimmed[colon+1:]) == "(("
+		token := trimInline(line)
+		data := closer == "))" && token != closer
+		if closer != "" {
+			if token == closer {
+				closer = ""
+			}
+		} else {
+			if len(containers) > 0 && containers[len(containers)-1] == "{" {
+				if colon := indexUnescapedColon(token); colon >= 0 {
+					token = trimInline(token[colon+1:])
+				}
+			}
+			switch token {
+			case "(", "((":
+				closer = strings.Repeat(")", len(token))
+			case "{", "[":
+				containers = append(containers, token)
+			case "}", "]":
+				if len(containers) > 0 {
+					containers = containers[:len(containers)-1]
+				}
+			}
 		}
-		verbatimClose := trimMultilineWS(line) == "))"
 		if i > 0 {
 			out.WriteString(eol)
-			skipPrefix := (inVerbatim && !verbatimClose) || line == ""
-			if !skipPrefix {
+			if !data && line != "" {
 				out.WriteString(indent)
 			}
 		}
-		if !inVerbatim || verbatimClose {
-			if strings.HasPrefix(line, indentUnit) {
-				line = line[len(indentUnit):]
-			}
+		if !data {
+			line = strings.TrimPrefix(line, indentUnit)
 		}
 		out.WriteString(line)
-		if verbatimOpen {
-			inVerbatim = true
-		} else if verbatimClose {
-			inVerbatim = false
-		}
 	}
 	return out.String()
 }
