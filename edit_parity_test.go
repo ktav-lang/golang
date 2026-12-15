@@ -252,7 +252,7 @@ func checkLayout09(t *testing.T, ops layoutEditor) {
 	}
 }
 
-func TestLayout09Pure(t *testing.T) {
+func TestPureLayout09(t *testing.T) {
 	checkLayout09(t, pure.New())
 }
 

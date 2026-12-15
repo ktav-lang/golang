@@ -227,6 +227,13 @@ jobs:
         with:
           go-version: "1.23"
 
+      - name: Portable spec regressions (pure)
+        env:
+          KTAV_PORTABLE: ${{ runner.temp }}/portable09.json
+        run: |
+          python -I ci/portable09.py "$KTAV_PORTABLE"
+          go test -count=1 -v -run '^TestPortable09$' ./internal/engine
+
       - name: Go tests (pure backend, no cabi built)
         # TestSpec09* is requireCabi-gated (native leg) and stays in the
         # native matrix; the PURE side of expected_location is covered by
