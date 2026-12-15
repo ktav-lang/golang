@@ -184,7 +184,9 @@ func mutateRemove(text string, orig *pvalue, segs []string) ([]byte, error) {
 	} else {
 		return nil, editNotFound()
 	}
-	if n.slot == nil || editHasSyntheticParent(root, segs) {
+	// Если у dotted-родителя остались поля, удаляем только физическую inline-пару.
+	inlineLeaf := target.inline && p.kind == kObj && len(p.obj.entries) > 0 && n.kind != kObj && n.kind != kArr
+	if n.slot == nil || (!inlineLeaf && editHasSyntheticParent(root, segs)) {
 		// Dotted leaves can be spliced only when their physical key resolves
 		// relative to the nearest contiguous positional ancestor.
 		if n.kind != kObj && n.kind != kArr {
