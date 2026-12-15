@@ -39,10 +39,10 @@ type fixtureFlag struct {
 	Note     string   `json:"note"`
 }
 
-// spec09Counts pins the 0.9 corpus (412 fixtures; invalid grew to 162
-// with the 72 new diagnostics09 source diagnostics).
+// spec09Counts pins the 0.9 corpus (427 fixtures; invalid grew to 165
+// with the 75 new diagnostics09 source diagnostics).
 var spec09Counts = map[string]int{
-	"valid": 228, "invalid": 162, "unrepresentable": 5,
+	"valid": 240, "invalid": 165, "unrepresentable": 5,
 	"parseable-unrepresentable": 4, "strict-lossy": 13,
 }
 

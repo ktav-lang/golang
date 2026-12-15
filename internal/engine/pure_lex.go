@@ -706,7 +706,12 @@ func (sc *scanner) run() int {
 			if cfg.validateEsc {
 				_, n, badSeq := scanEscape(bytes, i)
 				if badSeq != "" {
-					sc.bad = errBadEscapeSequence(sc.lineNum, sc.span, badSeq)
+					span := sc.span
+					start := span.end - ln + i
+					if start >= span.start {
+						span = kspan{start, min(span.end, start+len(badSeq))}
+					}
+					sc.bad = errBadEscapeSequence(sc.lineNum, span, badSeq)
 					sc.writeBack(i, depth, inKey, segStart, valStart, raw, prev, segAt, stack, segments, pairs)
 					return stopBadEscape
 				}

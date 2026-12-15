@@ -56,7 +56,7 @@ func applyEdit(text string, original *pvalue, segments []string, repl *pvalue) (
 	if target == nil {
 		return "", editNotFound()
 	}
-	if pvEqual(target, repl) {
+	if pvEqualKeyOrder(target, repl) {
 		return text, nil // byte-identical no-op, even noncanonical spelling
 	}
 	root, rootExplicit, terr := buildEditTree(text)
@@ -112,7 +112,7 @@ func applyEdit(text string, original *pvalue, segments []string, repl *pvalue) (
 	case inlineItem:
 		// physically inline array item: `::` is literal data
 	default:
-		if a+1 < len(text) && text[a+1] == ':' {
+		if a+1 < len(text) && text[a] == ':' && text[a+1] == ':' {
 			existingRaw = true
 			if a+2 > b0 {
 				return "", editUnsupported("internal: invalid raw marker range")
@@ -184,7 +184,7 @@ func applyEdit(text string, original *pvalue, segments []string, repl *pvalue) (
 	result.WriteString(text[b1:])
 	candidate := result.String()
 
-	adjusted, lerr := layoutAdjust(text, candidate, root, segments, repl, from, b1, insertionLen)
+	adjusted, lerr := layoutAdjust(text, candidate, root, segments, repl, from, b1, insertionLen, existingRaw)
 	if lerr != nil {
 		return "", lerr
 	}
@@ -200,7 +200,7 @@ func applyEdit(text string, original *pvalue, segments []string, repl *pvalue) (
 	if takeErr != nil {
 		return "", editUnsupported("semantic mismatch after splice: patched target not addressable")
 	}
-	targetMatches := pvEqual(actual, repl)
+	targetMatches := pvEqualKeyOrder(actual, repl)
 	expected := original
 	if _, terr := editTakeTarget(expected, segments); terr != nil {
 		return "", editUnsupported("semantic mismatch after splice: source target not addressable")
@@ -208,7 +208,7 @@ func applyEdit(text string, original *pvalue, segments []string, repl *pvalue) (
 	if !targetMatches {
 		return "", editUnsupported("semantic mismatch after splice: patched target differs from replacement")
 	}
-	if !pvEqual(newTree, expected) {
+	if !pvEqualKeyOrder(newTree, expected) {
 		return "", editUnsupported("semantic mismatch after splice: rest of the tree changed")
 	}
 	return adjusted, nil
@@ -323,7 +323,11 @@ func planInlineSlot(slotKind int, existingRaw bool, repl *pvalue, a, b0 int, wsR
 		if err != nil {
 			return splicePlan{}, err
 		}
-		return splicePlan{from: b0, body: b}, nil
+		gap := ""
+		if !existingRaw && b0 == a+1 && strings.HasPrefix(b.str(), ":") {
+			gap = " "
+		}
+		return splicePlan{from: b0, prefix: [2]string{gap, ""}, body: b}, nil
 	}
 }
 
@@ -338,7 +342,7 @@ func planLinearSlot(repl *pvalue, pc planCtx, a, b0, b1 int, wsRaw, wsPlain stri
 	switch {
 	case existingRaw == desiredRaw:
 		prefix := ""
-		if b0 == b1 && wsPlain == "" && wsRaw == "" {
+		if b0 == b1 && body.len() > 0 && ((existingRaw && wsRaw == "") || (!existingRaw && wsPlain == "")) {
 			prefix = " "
 		}
 		return splicePlan{from: b0, prefix: [2]string{prefix, ""}, body: body}, nil
@@ -652,17 +656,7 @@ func verbatimBlockBody(s, indent, eol string) (spliceBody, *Error) {
 	return bodyOwned(out.String()), nil
 }
 
-func trimMultilineWS(line string) string {
-	start := 0
-	for start < len(line) && (line[start] == ' ' || line[start] == '\t') {
-		start++
-	}
-	end := len(line)
-	for end > start && (line[end-1] == ' ' || line[end-1] == '\t') {
-		end--
-	}
-	return line[start:end]
-}
+func trimMultilineWS(line string) string { return trimInline(line) }
 
 // blockReplacement plans a replacement inside a multiline block slot.
 func blockReplacement(repl *pvalue, pc planCtx, a, b0 int, wsPair string) (splicePlan, *Error) {
@@ -734,28 +728,42 @@ func reindentDoc(doc, indent, eol string) string {
 	}
 	var out strings.Builder
 	out.Grow(len(doc))
-	inVerbatim := false
+	var containers []string
+	closer := ""
 	for i, line := range lines {
-		verbatimOpen := strings.HasSuffix(line, "((")
-		verbatimClose := trimMultilineWS(line) == "))"
+		token := trimInline(line)
+		data := closer == "))" && token != closer
+		if closer != "" {
+			if token == closer {
+				closer = ""
+			}
+		} else {
+			if len(containers) > 0 && containers[len(containers)-1] == "{" {
+				if colon := indexUnescapedColon(token); colon >= 0 {
+					token = trimInline(token[colon+1:])
+				}
+			}
+			switch token {
+			case "(", "((":
+				closer = strings.Repeat(")", len(token))
+			case "{", "[":
+				containers = append(containers, token)
+			case "}", "]":
+				if len(containers) > 0 {
+					containers = containers[:len(containers)-1]
+				}
+			}
+		}
 		if i > 0 {
 			out.WriteString(eol)
-			skipPrefix := (inVerbatim && !verbatimClose) || line == ""
-			if !skipPrefix {
+			if !data && line != "" {
 				out.WriteString(indent)
 			}
 		}
-		if !inVerbatim || verbatimClose {
-			if strings.HasPrefix(line, indentUnit) {
-				line = line[len(indentUnit):]
-			}
+		if !data {
+			line = strings.TrimPrefix(line, indentUnit)
 		}
 		out.WriteString(line)
-		if verbatimOpen {
-			inVerbatim = true
-		} else if verbatimClose {
-			inVerbatim = false
-		}
 	}
 	return out.String()
 }
@@ -788,9 +796,16 @@ func editLineIndent(text string, pos int) string {
 	if n := strings.LastIndexAny(text[:pos], "\n\r"); n >= 0 {
 		start = n + 1
 	}
+	if start == 0 && strings.HasPrefix(text, "\uFEFF") {
+		start = 3
+	}
 	end := start
-	for end < len(text) && (text[end] == ' ' || text[end] == '\t') {
-		end++
+	for end < len(text) {
+		n := inlineWSAt(text, end)
+		if n == 0 {
+			break
+		}
+		end += n
 	}
 	return text[start:end]
 }

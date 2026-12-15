@@ -12,7 +12,7 @@ import (
 )
 
 // TestNativeVersionMatchesCoreVersion is the CI-visible provenance
-// guarantee: the cabi is built from the parent-pinned git core 0.9.0,
+// guarantee: the cabi is built from ktav 0.9.0 from crates.io,
 // and ktav_version() reports exactly that. (The loader's hard
 // compatibility gate is ktav_abi_version() == 2; for the 0.9.0
 // candidate LibVersion coincides with the core version, but the ABI

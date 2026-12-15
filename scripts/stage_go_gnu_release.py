@@ -11,8 +11,8 @@ import os
 
 SOURCE = 'dd7a14cc1c88199b5515f5c891100dd72ef211fd'
 TARGETS = {'x86_64-pc-windows-gnullvm': 'ktav_cabi-windows-amd64.dll', 'aarch64-pc-windows-gnullvm': 'ktav_cabi-windows-arm64.dll'}
-RC_LOCK_SHA256 = '88ad2259c6a1f53e64db3de777aec95e473789cdb53aff8053dd9b683b1e5a6e'
-RC_CORE_PIN = 'c1d569f60b7f64fe94b5f022082a52c0bcac194e'
+RC_LOCK_SHA256 = 'c57386a468908dc99e722e48975fa46ffd87b49018cca4fffb8f1f4c0dabd091'
+RC_CORE_PIN = '5ed1219a040fa93ca1071085fd6660c94912fa911de7125ae01e2a1ca8f51257'
 
 
 def rc_identity_checks(source, runtime, identity, evidence_lock_sha256, expected_source_ref, expected_target, lock_sha256=RC_LOCK_SHA256, core_pin=RC_CORE_PIN):
@@ -24,7 +24,7 @@ def rc_identity_checks(source, runtime, identity, evidence_lock_sha256, expected
     if source.get('source_ref') != expected_source_ref:
         raise ValueError('RC producer and expected PR head differ')
     if source.get('candidate') != '0.9.0-rc' or source.get('core_pin') != core_pin:
-        raise ValueError('RC candidate identity or git core pin differs')
+        raise ValueError('RC candidate identity or crate checksum differs')
     if evidence_lock_sha256 != lock_sha256:
         raise ValueError('evidence lock is not the reviewed ci/rc09-candidate.lock bytes')
     for record, name in ((runtime, 'runtime'), (identity, 'identity')):
@@ -73,7 +73,7 @@ def stage(evidence, output, target):
 def stage_rc(evidence, output, target):
     """Full RC release-role staging: production-compatible output with
     the independently passed expected PR source SHA, the reviewed SDK,
-    the verified candidate lock bytes, the immutable git core, the exact
+    the verified candidate lock bytes, the immutable crates.io core, the exact
     binary and the complete notice sidecars. Nothing is published."""
     if target not in TARGETS or output.exists():
         raise ValueError('reviewed target and new RC directory required')

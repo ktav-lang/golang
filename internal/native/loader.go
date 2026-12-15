@@ -36,7 +36,7 @@ import (
 const LibVersion = "0.9.0"
 
 // CoreVersion is the ktav core version the workspace cabi is pinned to
-// (0.9.0 from the parent-approved git pin); it is what ktav_version()
+// (0.9.0 from crates.io); it is what ktav_version()
 // reports. Diagnostics/provenance only — the ABI gate above is what
 // refuses incompatible artifacts.
 const CoreVersion = "0.9.0"
