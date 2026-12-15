@@ -81,6 +81,25 @@ func parseDoc(src string, strict, trivia bool) (root any, leading []tline, err *
 	p := newParser(src, strict, trivia)
 	skip := bomSkip(src)
 	if herr := splitLines(src, skip, p.handleLine); herr != nil {
+		if herr.Class == "BadEscapeSequence" && herr.Span != nil {
+			span := herr.Span
+			body := []byte(src[span.Start:span.End])
+			for i := 0; i < len(body); {
+				if body[i] != '\' {
+					i++
+					continue
+				}
+				_, width, bad := scanEscape(body, i)
+				if bad != "" {
+					if bad == herr.Body {
+						span.Start += i
+						span.End = min(span.End, span.Start+len(bad))
+					}
+					break
+				}
+				i += width
+			}
+		}
 		return nil, nil, herr
 	}
 	root, ferr := p.finish(len(src))
@@ -288,7 +307,11 @@ func ingestWireOpt(src []byte, allowScalar bool) (*pvalue, *Error) {
 								return nil, messageErr(e.key + " payload must be a string")
 							}
 							if e.key == "$i" {
-								val = pvInt(ingestInteger(e.val.s))
+								digits, valid := canonicalIntegerText(e.val.s)
+								if !valid {
+									return nil, messageErr("invalid integer payload")
+								}
+								val = pvInt(digits)
 							} else {
 								val = pvFloat(ingestFloat(e.val.s))
 							}

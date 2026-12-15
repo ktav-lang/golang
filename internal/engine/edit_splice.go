@@ -112,7 +112,7 @@ func applyEdit(text string, original *pvalue, segments []string, repl *pvalue) (
 	case inlineItem:
 		// physically inline array item: `::` is literal data
 	default:
-		if a+1 < len(text) && text[a+1] == ':' {
+		if a+1 < len(text) && text[a] == ':' && text[a+1] == ':' {
 			existingRaw = true
 			if a+2 > b0 {
 				return "", editUnsupported("internal: invalid raw marker range")
@@ -323,7 +323,11 @@ func planInlineSlot(slotKind int, existingRaw bool, repl *pvalue, a, b0 int, wsR
 		if err != nil {
 			return splicePlan{}, err
 		}
-		return splicePlan{from: b0, body: b}, nil
+		gap := ""
+		if !existingRaw && b0 == a+1 && strings.HasPrefix(b.str(), ":") {
+			gap = " "
+		}
+		return splicePlan{from: b0, prefix: [2]string{gap, ""}, body: b}, nil
 	}
 }
 
@@ -338,7 +342,7 @@ func planLinearSlot(repl *pvalue, pc planCtx, a, b0, b1 int, wsRaw, wsPlain stri
 	switch {
 	case existingRaw == desiredRaw:
 		prefix := ""
-		if b0 == b1 && wsPlain == "" && wsRaw == "" {
+		if b0 == b1 && body.len() > 0 && ((existingRaw && wsRaw == "") || (!existingRaw && wsPlain == "")) {
 			prefix = " "
 		}
 		return splicePlan{from: b0, prefix: [2]string{prefix, ""}, body: body}, nil
@@ -652,17 +656,7 @@ func verbatimBlockBody(s, indent, eol string) (spliceBody, *Error) {
 	return bodyOwned(out.String()), nil
 }
 
-func trimMultilineWS(line string) string {
-	start := 0
-	for start < len(line) && (line[start] == ' ' || line[start] == '\t') {
-		start++
-	}
-	end := len(line)
-	for end > start && (line[end-1] == ' ' || line[end-1] == '\t') {
-		end--
-	}
-	return line[start:end]
-}
+func trimMultilineWS(line string) string { return trimInline(line) }
 
 // blockReplacement plans a replacement inside a multiline block slot.
 func blockReplacement(repl *pvalue, pc planCtx, a, b0 int, wsPair string) (splicePlan, *Error) {
@@ -736,7 +730,11 @@ func reindentDoc(doc, indent, eol string) string {
 	out.Grow(len(doc))
 	inVerbatim := false
 	for i, line := range lines {
-		verbatimOpen := strings.HasSuffix(line, "((")
+		trimmed := trimInline(line)
+		verbatimOpen := trimmed == "(("
+		if colon := indexUnescapedColon(trimmed); colon >= 0 {
+			verbatimOpen = trimInline(trimmed[colon+1:]) == "(("
+		}
 		verbatimClose := trimMultilineWS(line) == "))"
 		if i > 0 {
 			out.WriteString(eol)

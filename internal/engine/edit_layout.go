@@ -98,6 +98,9 @@ func inlineOwner(source string, root *editNode, segments []string, pos int) (int
 		if cur == nil {
 			return 0, 0, false, editNotFound()
 		}
+		if cur.close > cur.open && cur.open < pos && pos <= cur.close {
+			return cur.open, cur.close + 1, true, nil
+		}
 		if cur.slot != nil {
 			start, end := editSlotBody(cur.slot)
 			if end <= len(source) && start <= end {
@@ -296,6 +299,9 @@ func expandInline(body, indent, eol string, limit int, changedFrom, changedTo in
 				localTo = 0
 			}
 			out.WriteString(prefix)
+			if strings.HasSuffix(prefix, ":") {
+				out.WriteByte(' ')
+			}
 			child, ok, eerr := expandInline(value, childIndent, eol, limit, localFrom, localTo, force, depth+1)
 			if eerr != nil {
 				return "", false, eerr

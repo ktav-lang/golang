@@ -19,7 +19,7 @@ func TestPortable09(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rows [][]json.RawMessage
-	if err := json.Unmarshal(raw, &rows); err != nil || len(rows) != 1576 {
+	if err := json.Unmarshal(raw, &rows); err != nil || len(rows) != 1590 {
 		t.Fatalf("inventory: %d, %v", len(rows), err)
 	}
 	for i, row := range rows {
@@ -100,6 +100,32 @@ func TestPortable09(t *testing.T) {
 				equal(check(pureFormatSource(s)), want)
 			case "trivia":
 				equal(strconv.FormatBool(check(pureFormatSource(s)) != check(pureCanonicalFromSource(s))), want)
+			case "wire-error":
+				if _, err := pureDumpsTagged(s); err == nil {
+					t.Fatal(src)
+				}
+			case "batch":
+				var batch struct {
+					Points [][2]int
+					Empty  []int
+					Tail   bool
+				}
+				if err := New().LoadsInto(src, &batch); err != nil || !batch.Tail || batch.Empty == nil || len(batch.Empty) != 0 || !reflect.DeepEqual(batch.Points, [][2]int{{1, 2}, {3, 4}}) {
+					t.Fatalf("%+v: %v", batch, err)
+				}
+			case "utf8":
+				var raw []int
+				if err := json.Unmarshal(a, &raw); err != nil {
+					t.Fatal(err)
+				}
+				input := make([]byte, len(raw))
+				for i, n := range raw {
+					input[i] = byte(n)
+				}
+				_, err := New().Loads(string(input))
+				if e, ok := err.(*Error); !ok || e.Class != "InvalidUtf8" {
+					t.Fatalf("%x: %v", input, err)
+				}
 			case "invalid":
 				if _, err := pureLoadsTagged(s); err == nil {
 					t.Fatal(src)

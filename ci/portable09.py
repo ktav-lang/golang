@@ -53,7 +53,7 @@ for sep in (":", "::"):
     for template in e["rename"]:
         for quote in "\"'`":
             prev = template.replace("{quote}", quote)
-            src = f"﻿cfg: {{a{sep} {prev}, p.  b  : 2, keep: 3}}\r\n"
+            src = f"\ufeffcfg: {{a{sep} {prev}, p.  b  : 2, keep: 3}}\r\n"
             want = src.replace("  b  ", "  新  ")
             emit("rename", src, "cfg.p.b", "新", want)
             emit("rename", want, "cfg.p.新", "b", src)
@@ -76,7 +76,7 @@ for nl in ("\n", "\r", "\r\n"):
     emit("edit", "cfg: old" + nl, "cfg", json.loads(wire), want)
     emit("insert", "## start" + nl, "cfg", json.loads(wire), "## start" + nl + want)
     for ws in e["closers"]:
-        src = f"﻿cfg: {{{nl}\t{ws}a: 1{nl}\t{ws}## keep{nl}}}"
+        src = f"\ufeffcfg: {{{nl}\t{ws}a: 1{nl}\t{ws}## keep{nl}}}"
         added = src[:-1] + f"\t{ws}k: true{nl}}}"
         renamed = added.replace("k: true", "雪: true")
         edited = renamed.replace("雪: true", "雪: 2")
@@ -85,7 +85,7 @@ for nl in ("\n", "\r", "\r\n"):
         emit("edit", renamed, "cfg.雪", {"$i": "2"}, edited)
         emit("remove", edited, "cfg.雪", None, src)
     for tail in ("", nl):
-        for bom in ("", "﻿"):
+        for bom in ("", "\ufeff"):
             for item, promoted in e["promotion"]:
                 src = f"{bom}apple{nl}## keep{nl}  {item}{tail}"
                 emit("remove", src, "00", None, f"{bom}## keep{nl}  {promoted}{tail}", ["0"])
@@ -95,7 +95,7 @@ for nl in ("\n", "\r", "\r\n"):
                     want = prefix + (" " if text else "") + text + gap + tail
                     emit("edit", prefix + gap + tail, "k", text, want)
         for gap in e["compact"]:
-            prefix = f"﻿## до{nl}cfg: "
+            prefix = f"\ufeff## до{nl}cfg: "
             block = f"(({nl}one{nl}two{nl}        ))"
             for child, key, label in [("{k: old}", "k", "k: "), ("[old]", "0", "")]:
                 src = f"{prefix}{{a:{gap}{child}, keep: 1}}{tail}"
@@ -117,7 +117,7 @@ for src, token, *index in fixtures["escapes"] + f["bad_escape"]:
 for src, want in f["comments"]:
     emit("format", src, want=want)
 for src, trivia in b["trivia"]:
-    for bom in ("", "﻿"):
+    for bom in ("", "\ufeff"):
         emit("trivia", bom + src, want=str(trivia).lower())
 for src, key in b["quoted"]:
     emit("value", src, arg={key: ["x,y", "z"], "keep": True})
@@ -131,6 +131,7 @@ for raw, reason, keys in layout["writer_errors"] + c["writer_errors"]:
 cli = fixtures["cli"]
 emit("format", cli["valid"], want=cli["formatted"])
 emit("invalid", cli["malformed"])
+emit("utf8", "", arg=cli["invalid_utf8"])
 typed = fixtures["typed"]
 for key in ("batch", "maps", "nested", "bad_tuple", "missing_field"):
     emit("document", typed[key])
@@ -140,6 +141,9 @@ for src in typed["wrong_pair_size"] + typed["extra_entries"]:
 # Exercise the leaves as portable values, not as transport-specific failures.
 for raw, wire in fixtures["wire"]["leaves"] + c["leaves"]:
     emit("roundtrip", "", arg=[json.loads(wire)])
-if len(rows) != 1576:
+emit("batch", typed["batch"])
+for raw in fixtures["wire"]["reject_dumps"] + b["wire_errors"] + f["duplicates"] + c["duplicates"]:
+    emit("wire-error", raw)
+if len(rows) != 1590:
     raise ValueError(f"unexpected portable case count: {len(rows)}")
 Path(sys.argv[1]).write_text(json.dumps(rows), encoding="utf-8")

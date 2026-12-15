@@ -1,6 +1,10 @@
 package engine
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
 
 func TestRemoveRootArrayLeadingTriviaExactAndSemantic(t *testing.T) {
 	source := "\xef\xbb\xbf## [leading]\n\n\u00a0[1, 2]\n## ] trailing\n"
@@ -27,12 +31,28 @@ func TestRemoveRootArrayLeadingTriviaExactAndSemantic(t *testing.T) {
 }
 
 func TestInlineDottedLeafWithoutParentSlot(t *testing.T) {
-	source := "cfg: {a.b: 1, a.c: 2}\n"
+	raw, err := os.ReadFile("../../spec/versions/0.9/regressions/remove.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows [][]json.RawMessage
+	if err := json.Unmarshal(raw, &rows); err != nil || len(rows) != 24 {
+		t.Fatalf("remove: %v (%d)", err, len(rows))
+	}
+	var source, path, want string
+	var segments []string
+	for i, target := range []any{&source, &path, &segments, &want} {
+		if err := json.Unmarshal(rows[8][i], target); err != nil {
+			t.Fatal(err)
+		}
+	}
+	source += "\n"
+	want += "\n"
 	for _, call := range []func() (string, error){
-		func() (string, error) { return op().RemoveValue(source, "cfg.a.b") },
-		func() (string, error) { return op().RemoveValueSegments(source, []string{"cfg", "a", "b"}) },
+		func() (string, error) { return op().RemoveValue(source, path) },
+		func() (string, error) { return op().RemoveValueSegments(source, segments) },
 	} {
-		if got, err := call(); err != nil || got != "cfg: {a.c: 2}\n" {
+		if got, err := call(); err != nil || got != want {
 			t.Fatalf("remove: %q, %v", got, err)
 		}
 	}

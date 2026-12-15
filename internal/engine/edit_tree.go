@@ -18,6 +18,7 @@ const (
 
 type editSlot struct {
 	kind      int
+	keyStart  int // Inline pair only
 	colon     int // Pair: byte of the first `:`
 	b0, b1    int // Pair/Item: body bytes; Block: [b0, b1) range
 	hasAnchor bool
@@ -585,6 +586,7 @@ func positionInline(body string, baseAbs, lineNum int, span kspan, isObject bool
 				}
 				node.slot = &editSlot{kind: slotPair, colon: colonAbs, b0: valueAbs, b1: segEnd}
 			}
+			node.slot.keyStart = segBase
 			rawKey := key
 			// Inline keys go through the SAME dotted expansion and
 			// decoding as the parser's insertValue, so the edit tree's

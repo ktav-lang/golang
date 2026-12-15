@@ -127,6 +127,9 @@ func mutateRename(text string, orig *pvalue, segs []string, newKey string) ([]by
 		return nil, editUnsupported("rename of an Array element is not supported; only Object keys can be renamed")
 	}
 	a, b := editPairKeyRange(text, n.slot.colon)
+	if n.inline {
+		a, b = n.slot.keyStart, n.slot.colon
+	}
 	keyText := text[a:b]
 	keyParts := splitKeyPath(keyText)
 	if len(keyParts) == 0 {
@@ -184,20 +187,7 @@ func mutateRemove(text string, orig *pvalue, segs []string) ([]byte, error) {
 	} else {
 		return nil, editNotFound()
 	}
-	// Если у dotted-родителя остались поля, удаляем только физическую inline-пару.
-	inlineLeaf := target.inline && p.kind == kObj && len(p.obj.entries) > 0 && n.kind != kObj && n.kind != kArr
-	if n.slot == nil || (!inlineLeaf && editHasSyntheticParent(root, segs)) {
-		// Dotted leaves can be spliced only when their physical key resolves
-		// relative to the nearest contiguous positional ancestor.
-		if n.kind != kObj && n.kind != kArr {
-			if from, to, materialized, ok := editDottedLeafRemoval(text, root, n, segs, expected); ok {
-				out := text[:from] + materialized + text[to:]
-				if verifyErr := verifyMutated(out, expected); verifyErr != nil {
-					return nil, verifyErr
-				}
-				return []byte(out), nil
-			}
-		}
+	if n.slot == nil {
 		return nil, editUnsupported("target is a noncontiguous value; no lossless removal range exists")
 	}
 	if n.kind == kObj || n.kind == kArr {
@@ -236,131 +226,46 @@ func mutateRemove(text string, orig *pvalue, segs []string) ([]byte, error) {
 		}
 	}
 	out := text[:from] + text[to:]
-	if verifyErr := verifyMutated(out, expected); verifyErr != nil {
-		return nil, verifyErr
+	if from == 0 && expected.kind == kObj && strings.HasPrefix(out, "\uFEFF") {
+		out = `\uFEFF` + out[3:]
+	}
+	if verifyMutatedKeyOrder(out, expected) == nil {
+		return []byte(out), nil
+	}
+	if target.rootFirst && !root.inline {
+		if len(root.items) == 1 {
+			start := n.slot.colon
+			if n.slot.kind == slotBlock {
+				start = n.slot.b0
+			}
+			out = text[:start] + "[]" + text[n.slot.b1:]
+		} else if first := root.items[1]; first.kind == kStr && first.slot != nil && first.slot.kind == slotItem {
+			out = text[:from] + text[to:first.slot.colon] + ":: " + text[first.slot.colon:]
+		} else {
+			eol := detectEOL(text, from)
+			end := root.items[len(root.items)-1].slot.b1
+			out = text[:from] + "[" + eol + text[to:end] + eol + "]" + text[end:]
+		}
+	} else if n.slot.kind == slotPair || n.slot.hasAnchor {
+		colon := n.slot.colon
+		start := strings.LastIndexAny(text[:colon], "\r\n") + 1
+		if target.inline {
+			start = n.slot.keyStart
+		}
+		parts := splitKeyPath(text[start:colon])
+		if len(parts) < 2 {
+			return nil, editUnsupported("cannot preserve object after removal")
+		}
+		dot := colon - len(parts[len(parts)-1]) - 1
+		prefix := text[start:dot]
+		trimmed := trimInline(prefix)
+		end := start + strings.Index(prefix, trimmed) + len(trimmed)
+		out = text[:end] + ": {}" + text[n.slot.b1:]
+	}
+	if err := verifyMutatedKeyOrder(out, expected); err != nil {
+		return nil, err
 	}
 	return []byte(out), nil
-}
-func editHasSyntheticParent(root *editNode, segs []string) bool {
-	if root == nil || len(segs) == 0 {
-		return false
-	}
-	cur := root
-	for _, s := range segs[:len(segs)-1] {
-		if cur == nil {
-			return false
-		}
-		switch cur.kind {
-		case kObj:
-			cur = cur.child(s)
-		case kArr:
-			i, err := parseEditIndex(s)
-			if err != nil || i < 0 || i >= len(cur.items) {
-				return false
-			}
-			cur = cur.items[i]
-		default:
-			return false
-		}
-		if cur == nil {
-			return false
-		}
-		if cur.slot == nil {
-			return true
-		}
-	}
-	return false
-}
-
-func editDottedLeafRemoval(text string, root, target *editNode, segs []string, expected *pvalue) (int, int, string, bool) {
-	if len(segs) < 2 || target.slot == nil || target.slot.kind != slotPair {
-		return 0, 0, "", false
-	}
-	colon := target.slot.colon
-	lineStart := strings.LastIndexAny(text[:colon], "\r\n") + 1
-	lineEnd := editLineEnd(text, colon)
-	keyStart := lineStart
-	if keyStart == 0 && strings.HasPrefix(text, "\xef\xbb\xbf") {
-		keyStart += 3
-	}
-	parts := splitKeyPath(strings.TrimSpace(text[keyStart:colon]))
-	if len(parts) < 2 || len(parts) > len(segs) {
-		return 0, 0, "", false
-	}
-	base := len(segs) - len(parts)
-	for i, part := range parts {
-		decoded, bad := decodeKeySegment(trimInline(part))
-		if bad != "" || decoded != segs[base+i] {
-			return 0, 0, "", false
-		}
-	}
-	// Resolve the nearest physical positional ancestor. Dotted keys are
-	// interpreted relative to that container (which may itself be in an
-	// array), not relative to the document root.
-	containerDepth := 0
-	cur := root
-	for i, segment := range segs[:len(segs)-1] {
-		if cur == nil {
-			return 0, 0, "", false
-		}
-		switch cur.kind {
-		case kObj:
-			cur = cur.child(segment)
-		case kArr:
-			index, err := parseEditIndex(segment)
-			if err != nil || index < 0 || index >= len(cur.items) {
-				return 0, 0, "", false
-			}
-			cur = cur.items[index]
-		default:
-			return 0, 0, "", false
-		}
-		if cur == nil {
-			return 0, 0, "", false
-		}
-		if cur.slot != nil && cur.kind == kObj {
-			containerDepth = i + 1
-		}
-	}
-	if base < containerDepth || base >= len(segs) {
-		return 0, 0, "", false
-	}
-	for i := 0; i < len(parts); i++ {
-		if segs[base+i] == "" {
-			return 0, 0, "", false
-		}
-	}
-	// If the source after a plain cut already has the expected semantic tree,
-	// the synthetic parent still has siblings and must not be materialized.
-	if out := text[:keyStart] + text[lineEnd:]; verifyMutated(out, expected) == nil {
-		return keyStart, lineEnd, "", true
-	}
-	var replacement strings.Builder
-	indentEnd := keyStart
-	for indentEnd < colon && (text[indentEnd] == ' ' || text[indentEnd] == '\t') {
-		indentEnd++
-	}
-	replacement.WriteString(text[keyStart:indentEnd])
-	for i, segment := range segs[base : len(segs)-1] {
-		if i > 0 {
-			replacement.WriteByte('.')
-		}
-		pushEscapedKeySegment(segment, false, &replacement)
-	}
-	replacement.WriteString(": {}")
-	if lineEnd > colon {
-		eolStart := lineEnd
-		if text[lineEnd-1] == '\n' {
-			eolStart--
-			if eolStart > colon && text[eolStart-1] == '\r' {
-				eolStart--
-			}
-		} else if text[lineEnd-1] == '\r' {
-			eolStart--
-		}
-		replacement.WriteString(text[eolStart:lineEnd])
-	}
-	return keyStart, lineEnd, replacement.String(), true
 }
 
 func editLineEnd(s string, pos int) int {
@@ -393,13 +298,15 @@ func inlineRemovalRange(text string, root *editNode, segs []string, slot *editSl
 		if parent == nil {
 			return 0, 0, false
 		}
-		if parent.slot != nil {
+		if parent.slot != nil || parent.close > parent.open && parent.open < slot.colon && slot.colon < parent.close {
 			physical = parent
 		}
 	}
 	parent = physical
 	var a, b int
-	if parent.slot != nil {
+	if parent.close > parent.open && parent.open < slot.colon && slot.colon < parent.close {
+		a, b = parent.open, parent.close+1
+	} else if parent.slot != nil {
 		a, b = parent.slot.b0, parent.slot.b1
 	} else if parent.inline {
 		line := editPhysicalLine(text, slot.colon)
@@ -617,6 +524,11 @@ func mutateInsert(text string, orig *pvalue, segs []string, repl *pvalue) ([]byt
 		}
 		if from > 0 && !strings.HasSuffix(text, "\n") && !strings.HasSuffix(text, "\r") {
 			ins = eol
+		}
+		if from == 0 && strings.HasPrefix(pair, "\uFEFF") && strings.HasPrefix(pair, key+":") {
+			var quoted strings.Builder
+			pushQuotedKey(key, &quoted)
+			pair = quoted.String() + pair[len(key):]
 		}
 		ins += pair
 		if strings.HasSuffix(text, "\n") || strings.HasSuffix(text, "\r") {
