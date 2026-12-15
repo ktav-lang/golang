@@ -16,18 +16,7 @@
 #   * matching-CPU consumers on BOTH x64 and arm64 Windows runners
 #     running the unchanged Go suite without Rust/SDK/cgo.
 #
-# Deltas versus the historical 0.8.1 grant — recorded here so nothing is
-# silently swapped: the checkout under test IS the candidate source (no
-# original-source sha, no reviewed 0.8.1 lock sha and no reviewed lib.rs
-# sha); the Cargo.lock is generated in CI and verified against the
-# immutable git core 125daa50887cd38426ab504c6886588b5a9a1bc5 (ktav
-# 0.9.0, ABI 2) exactly like ci.yml, then uploaded as an unprivileged
-# bootstrap artifact for the parent to review and pin (the reviewed
-# git-core lock pin is NOT READY yet); the release-staging job is not
-# part of this RC path (stage_go_gnu_release.py guards are bound to the
-# 0.8.1 historical identity and are not re-written here). Nothing is
-# published, tagged or released; no 0.8.1 evidence is claimed.
-
+# Кандидат использует проверенный lock для ktav 0.9.0 с crates.io.
 name: Windows GNU 0.9.0 RC candidate (full producer)
 
 on:
@@ -53,14 +42,8 @@ env:
 
 jobs:
   rc09-lock:
-    # THE single responsible job for the canonical candidate lock: it
-    # generates the Cargo.lock from the candidate manifest, verifies the
-    # immutable git core (ktav 0.9.0 at 125daa560b7f64fe94b5f022082a52
-    # c0bcac194e, full git source incl. resolved SHA) and uploads it as
-    # the unprivileged bootstrap artifact. The build matrix does NOT
-    # generate its own locks — it downloads this one and must prove
-    # byte-equality before any --locked build.
     name: canonical rc09 candidate lock
+    # Проверяем зафиксированный lock до передачи в матрицу сборок.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,13 +68,11 @@ jobs:
         run: |
           set -euo pipefail
           # Fail-closed reviewed lock: the canonical bytes are pinned
-          # in-tree at ci/rc09-candidate.lock (parent-verified from CI
-          # artifact 15702790231, sha256 88ad2259c6a1f53e64db3de777aec95
-          # e473789cdb53aff8053dd9b683b1e5a6e). Nothing is generated.
-          want_sha="57c32ef3f8b3ef60ddb657b4e7b3e36322a5f2a566ad83475ae5bf12ab96db6b"
+          # in-tree at ci/rc09-candidate.lock.
+          want_sha="c57386a468908dc99e722e48975fa46ffd87b49018cca4fffb8f1f4c0dabd091"
           test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "$want_sha" || { echo "reviewed candidate lock bytes differ"; exit 1; }
           want_ver="0.9.0"
-          want_src='git+https://github.com/ktav-lang/rust?rev=125daa50887cd38426ab504c6886588b5a9a1bc5#125daa50887cd38426ab504c6886588b5a9a1bc5'
+          want_src='registry+https://github.com/rust-lang/crates.io-index'
           lock_ver="$(awk -F'"' '
             /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
             /^[[:space:]]*name = "ktav"$/ { inktav=1 }
@@ -104,7 +85,7 @@ jobs:
           ' ci/rc09-candidate.lock)"
           echo "reviewed lock resolves ktav ${lock_ver} src ${lock_src}"
           test "$lock_ver" = "$want_ver" || { echo "lock version mismatch: $lock_ver"; exit 1; }
-          test "$lock_src" = "$want_src" || { echo "lock source mismatch (want exact git source incl. resolved SHA): $lock_src"; exit 1; }
+          test "$lock_src" = "$want_src" || { echo "lock source mismatch (want exact crates.io source): $lock_src"; exit 1; }
           cp ci/rc09-candidate.lock Cargo.lock
           meta_json="$(cargo metadata --locked --format-version 1)"
           ktav_count="$(printf '%s' "$meta_json" | jq '[.packages[] | select(.name == "ktav")] | length')"
@@ -177,8 +158,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # rc09-reviewed-lock-pin: 57c32ef3f8b3ef60ddb657b4e7b3e36322a5f2a566ad83475ae5bf12ab96db6b
-          want_sha="57c32ef3f8b3ef60ddb657b4e7b3e36322a5f2a566ad83475ae5bf12ab96db6b"
+          # rc09-reviewed-lock-pin: c57386a468908dc99e722e48975fa46ffd87b49018cca4fffb8f1f4c0dabd091
+          want_sha="c57386a468908dc99e722e48975fa46ffd87b49018cca4fffb8f1f4c0dabd091"
           test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "$want_sha" || { echo "reviewed candidate lock bytes differ"; exit 1; }
           # Canonical git blob check: the Windows checkout must carry the
           # exact committed bytes (LF, no autocrlf rewrites).
@@ -186,7 +167,7 @@ jobs:
           cmp ci/rc09-candidate.lock "$RUNNER_TEMP/rc09-canonical/Cargo.lock"
           cp ci/rc09-candidate.lock Cargo.lock
           want_ver="0.9.0"
-          want_src='git+https://github.com/ktav-lang/rust?rev=125daa50887cd38426ab504c6886588b5a9a1bc5#125daa50887cd38426ab504c6886588b5a9a1bc5'
+          want_src='registry+https://github.com/rust-lang/crates.io-index'
           lock_ver="$(awk -F'"' '
             /^[[:space:]]*\[\[package\]\]/ { inktav=0 }
             /^[[:space:]]*name = "ktav"$/ { inktav=1 }
@@ -198,7 +179,7 @@ jobs:
             inktav && /^[[:space:]]*source = / { print $2; exit }
           ' Cargo.lock)"
           test "$lock_ver" = "$want_ver" || { echo "lock version mismatch: $lock_ver"; exit 1; }
-          test "$lock_src" = "$want_src" || { echo "lock source mismatch (want exact git source incl. resolved SHA): $lock_src"; exit 1; }
+          test "$lock_src" = "$want_src" || { echo "lock source mismatch (want exact crates.io source): $lock_src"; exit 1; }
           meta_json="$(cargo metadata --locked --format-version 1)"
           ktav_count="$(printf '%s' "$meta_json" | jq '[.packages[] | select(.name == "ktav")] | length')"
           test "$ktav_count" = "1" || { echo "cargo metadata resolved ${ktav_count} ktav packages, want exactly 1"; exit 1; }
@@ -225,7 +206,7 @@ jobs:
               'source_ref': head,
               'tooling_ref': os.environ['GITHUB_SHA'],
               'candidate': '0.9.0-rc',
-              'core_pin': '125daa50887cd38426ab504c6886588b5a9a1bc5',
+              'core_pin': '5ed1219a040fa93ca1071085fd6660c94912fa911de7125ae01e2a1ca8f51257',
               'committed_lib_rs_sha256': hashlib.sha256(committed).hexdigest(),
           }
           # On the RC the notice hook is ALREADY pinned by the current
@@ -266,12 +247,10 @@ jobs:
           from pathlib import Path
           core = [item for item in tomllib.loads(Path('Cargo.lock').read_text())['package'] if item['name'] == 'ktav']
           if len(core) != 1 or core[0]['version'] != '0.9.0':
-              raise SystemExit('candidate git core identity differs')
+              raise SystemExit('candidate crates.io core identity differs')
           source_field = core[0].get('source', '')
-          if 'git+https://github.com/ktav-lang/rust' not in source_field or '125daa50887cd38426ab504c6886588b5a9a1bc5' not in source_field:
-              raise SystemExit('candidate core is not the pinned git revision: ' + repr(source_field))
-          if 'checksum' in core[0]:
-              raise SystemExit('git-sourced core must not carry a registry checksum')
+          if source_field != 'registry+https://github.com/rust-lang/crates.io-index' or core[0].get('checksum') != '5ed1219a040fa93ca1071085fd6660c94912fa911de7125ae01e2a1ca8f51257':
+              raise SystemExit('candidate core source or checksum differs')
           evidence = Path(os.environ['RUNNER_TEMP']) / 'cabi-gnullvm-evidence'
           subprocess.run([sys.executable, 'scripts/prepare_cabi_notices.py', str(evidence)], check=True)
           for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
@@ -327,7 +306,7 @@ jobs:
               raise SystemExit('candidate compiler missing')
           evidence = root / 'cabi-gnullvm-evidence'
           (evidence / 'compiler-version.txt').write_bytes(subprocess.check_output([str(compiler), '--version']))
-          record = {'source_ref': os.environ['SOURCE_REF'], 'tooling_ref': os.environ['GITHUB_SHA'], 'candidate': '0.9.0-rc', 'core_pin': '125daa50887cd38426ab504c6886588b5a9a1bc5', 'target': os.environ['CABI_TARGET'], 'sdk_archive_sha256': checksum.hexdigest(), 'sdk_source': url, 'coverage': 'Ktav Go 0.9.0 RC C ABI GNU candidate built from the checked-out binding head with the immutable git core pin; SDK/CRT identity verified separately by cabi_gnullvm notices. No published or historical asset clearance.'}
+          record = {'source_ref': os.environ['SOURCE_REF'], 'tooling_ref': os.environ['GITHUB_SHA'], 'candidate': '0.9.0-rc', 'core_pin': '5ed1219a040fa93ca1071085fd6660c94912fa911de7125ae01e2a1ca8f51257', 'target': os.environ['CABI_TARGET'], 'sdk_archive_sha256': checksum.hexdigest(), 'sdk_source': url, 'coverage': 'Ktav Go 0.9.0 RC C ABI GNU candidate built from the checked-out binding head with the immutable crate checksum; SDK/CRT identity verified separately by cabi_gnullvm notices. No published or historical asset clearance.'}
           (evidence / 'source-provenance.json').write_text(json.dumps(record, sort_keys=True, indent=2) + '\n', encoding='utf-8')
           key = 'CARGO_TARGET_' + os.environ['CABI_TARGET'].upper().replace('-', '_') + '_LINKER'
           flags = ['-C', 'target-feature=+crt-static', '-C', 'link-arg=-Wl,-Map,' + (evidence / 'native-link.map').as_posix(), '-C', 'link-arg=-Wl,--reproduce=' + (root / 'cabi-gnullvm-link.tar').as_posix()]
@@ -519,8 +498,8 @@ jobs:
         env:
           KTAV_EXPECTED_SOURCE_REF: ${{ env.SOURCE_REF }}
           KTAV_TOOLING_REF: ${{ github.sha }}
-          KTAV_RC_LOCK_SHA256: '57c32ef3f8b3ef60ddb657b4e7b3e36322a5f2a566ad83475ae5bf12ab96db6b'
-          KTAV_RC_CORE_PIN: '125daa50887cd38426ab504c6886588b5a9a1bc5'
+          KTAV_RC_LOCK_SHA256: 'c57386a468908dc99e722e48975fa46ffd87b49018cca4fffb8f1f4c0dabd091'
+          KTAV_RC_CORE_PIN: '5ed1219a040fa93ca1071085fd6660c94912fa911de7125ae01e2a1ca8f51257'
         run: |
           python -I scripts/stage_go_gnu_release.py rc "$RUNNER_TEMP/go-gnu-delivered" "$RUNNER_TEMP/go-gnu-rc-release" '${{ matrix.target }}'
       - uses: actions/upload-artifact@v4

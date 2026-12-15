@@ -40,7 +40,7 @@ jobs:
           # Fail-closed: the candidate binds the parent-reviewed lock
           # bytes; identical bytes for baseline and candidate. The
           # candidate checkout carries its own ci/rc09-candidate.lock.
-          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "57c32ef3f8b3ef60ddb657b4e7b3e36322a5f2a566ad83475ae5bf12ab96db6b" || { echo "reviewed candidate lock bytes differ"; exit 1; }
+          test "$(sha256sum ci/rc09-candidate.lock | awk '{print $1}')" = "c57386a468908dc99e722e48975fa46ffd87b49018cca4fffb8f1f4c0dabd091" || { echo "reviewed candidate lock bytes differ"; exit 1; }
           cp ci/rc09-candidate.lock Cargo.lock
           cargo build --release --locked -p ktav-cabi
       - name: Compare identical benchmarks on one runner
