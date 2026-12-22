@@ -10,7 +10,7 @@ MINOR 递进视为破坏性变更。
 本 changelog 跟踪**绑定发布**,不涉及 Ktav 格式本身的变更 —— 后者见
 [`ktav-lang/spec`](https://github.com/ktav-lang/spec/blob/main/CHANGELOG.md).
 
-## 尚未发布 — 0.9 准备版本
+## 0.9.0 — 2026-12-15
 
 - 源码编辑（0.9）：`EditValue(src, path, replacement)` 与
   `EditValueSegments(src, segments, replacement)` 在源文本内只拼接目标值
@@ -39,7 +39,7 @@ MINOR 递进视为破坏性变更。
 
 ### 文档
 
-- 扩展 README 示例：点分路径与字面键、混合数组、String/Integer 区别、多行展开、逐字节 no-op 及 BOM/CRLF/EOF 保留。明确 0.9 字节诊断、安全拒绝、ABI 2 和独立纯实现用法；这些新增功能不属于已发布的 0.8.1。
+- 扩展 README 示例：点分路径与字面键、混合数组、String/Integer 区别、多行展开、逐字节 no-op 及 BOM/CRLF/EOF 保留。明确 0.9 字节诊断、安全拒绝、ABI 2 和独立纯实现用法。
 
 ## 0.8.1 — 2026-10-22
 
