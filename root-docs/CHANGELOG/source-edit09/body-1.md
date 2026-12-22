@@ -1,5 +1,5 @@
 >>>>> lang=en
-## Unreleased — 0.9 preparation
+## 0.9.0 — 2026-12-15
 
 - Source editing (0.9): `EditValue(src, path, replacement)` and
   `EditValueSegments(src, segments, replacement)` splice exactly the
@@ -34,10 +34,10 @@
 
 ### Documentation
 
-- Expand README examples for dotted and literal-key paths, mixed arrays, String/Integer identity, multiline unfolding, byte-identical no-op and BOM/CRLF/EOF preservation. Clarify 0.9 byte diagnostics, safe refusal, ABI 2 and standalone pure usage; these additions are not part of published 0.8.1.
+- Expand README examples for dotted and literal-key paths, mixed arrays, String/Integer identity, multiline unfolding, byte-identical no-op and BOM/CRLF/EOF preservation. Clarify 0.9 byte diagnostics, safe refusal, ABI 2 and standalone pure usage.
 
 >>>>> lang=ru
-## Ещё не выпущено — подготовка 0.9
+## 0.9.0 — 2026-12-15
 
 - Правка исходника (0.9): `EditValue(src, path, replacement)` и
   `EditValueSegments(src, segments, replacement)` сплайсят ровно
@@ -72,10 +72,10 @@
 
 ### Документация
 
-- Дополнены примеры README: dotted-пути и буквальные ключи, смешанные массивы, различие String/Integer, раскрытие многострочной замены, побайтовый no-op и сохранение BOM/CRLF/EOF. Уточнены байтовая диагностика 0.9, безопасные отказы, ABI 2 и самостоятельный pure-бэкенд; дополнения не относятся к опубликованному 0.8.1.
+- Дополнены примеры README: dotted-пути и буквальные ключи, смешанные массивы, различие String/Integer, раскрытие многострочной замены, побайтовый no-op и сохранение BOM/CRLF/EOF. Уточнены байтовая диагностика 0.9, безопасные отказы, ABI 2 и самостоятельный pure-бэкенд.
 
 >>>>> lang=zh
-## 尚未发布 — 0.9 准备版本
+## 0.9.0 — 2026-12-15
 
 - 源码编辑（0.9）：`EditValue(src, path, replacement)` 与
   `EditValueSegments(src, segments, replacement)` 在源文本内只拼接目标值
@@ -104,5 +104,5 @@
 
 ### 文档
 
-- 扩展 README 示例：点分路径与字面键、混合数组、String/Integer 区别、多行展开、逐字节 no-op 及 BOM/CRLF/EOF 保留。明确 0.9 字节诊断、安全拒绝、ABI 2 和独立纯实现用法；这些新增功能不属于已发布的 0.8.1。
+- 扩展 README 示例：点分路径与字面键、混合数组、String/Integer 区别、多行展开、逐字节 no-op 及 BOM/CRLF/EOF 保留。明确 0.9 字节诊断、安全拒绝、ABI 2 和独立纯实现用法。
 

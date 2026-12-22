@@ -11,7 +11,7 @@ This changelog tracks **binding releases**, not changes to the Ktav format
 itself — for the latter see
 [`ktav-lang/spec`](https://github.com/ktav-lang/spec/blob/main/CHANGELOG.md).
 
-## Unreleased — 0.9 preparation
+## 0.9.0 — 2026-12-15
 
 - Source editing (0.9): `EditValue(src, path, replacement)` and
   `EditValueSegments(src, segments, replacement)` splice exactly the
@@ -46,7 +46,7 @@ itself — for the latter see
 
 ### Documentation
 
-- Expand README examples for dotted and literal-key paths, mixed arrays, String/Integer identity, multiline unfolding, byte-identical no-op and BOM/CRLF/EOF preservation. Clarify 0.9 byte diagnostics, safe refusal, ABI 2 and standalone pure usage; these additions are not part of published 0.8.1.
+- Expand README examples for dotted and literal-key paths, mixed arrays, String/Integer identity, multiline unfolding, byte-identical no-op and BOM/CRLF/EOF preservation. Clarify 0.9 byte diagnostics, safe refusal, ABI 2 and standalone pure usage.
 
 ## 0.8.1 — 2026-10-22
 

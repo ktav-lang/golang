@@ -1,7 +1,7 @@
 >>>>> lang=en
 # Pure-Go backend
 
-Use `go get github.com/ktav-lang/golang/pure@v0.8.1`, then import:
+Use `go get github.com/ktav-lang/golang/pure@v0.9.0`, then import:
 
 ```go
 package main
@@ -34,7 +34,7 @@ func main() {
 >>>>> lang=ru
 # Pure-Go бэкенд
 
-Установите через `go get github.com/ktav-lang/golang/pure@v0.8.1`, затем импортируйте:
+Установите через `go get github.com/ktav-lang/golang/pure@v0.9.0`, затем импортируйте:
 
 ```go
 package main
@@ -67,7 +67,7 @@ func main() {
 >>>>> lang=zh
 # Pure-Go 后端
 
-使用 `go get github.com/ktav-lang/golang/pure@v0.8.1` 安装，然后导入：
+使用 `go get github.com/ktav-lang/golang/pure@v0.9.0` 安装，然后导入：
 
 ```go
 package main

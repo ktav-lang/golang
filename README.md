@@ -207,7 +207,7 @@ func isFixedPoint(src string) (bool, error) {
 Without comments or blank lines, the result equals `CanonicalFromSource`
 for the same text.
 
-> **Unreleased (0.9 preparation):** These editing APIs and updated diagnostics are not included in published 0.8.1 packages. Native backends require the pinned 0.9 core (C ABI 2 for C-FFI) (`ktav = "0.9.*"`, crates.io); pure backends remain standalone.
+> **Since 0.9.0:** These editing APIs and updated diagnostics require version 0.9.0 or later. Native backends use the 0.9 core (C ABI 2 for C-FFI); pure backends remain standalone.
 
 ## Source editing
 
@@ -296,9 +296,9 @@ The C-FFI ABI 2 library must export all six symbols: `ktav_insert_value`, `ktav_
 
 ### Source-edit cookbook
 
-These examples describe the unreleased 0.9 API, not the published 0.8.1 package. They replace existing values only: keys are not renamed, missing paths are not created, and entries are not removed. Each snippet is independent; Rust `?` assumes an enclosing `Result`-returning function. Go examples panic only for these fixed, known-valid inputs; applications should handle the returned error.
+These examples require version 0.9.0 or later. They replace existing values only: keys are not renamed, missing paths are not created, and entries are not removed. Each snippet is independent; Rust `?` assumes an enclosing `Result`-returning function. Go examples panic only for these fixed, known-valid inputs; applications should handle the returned error.
 
-The binding examples use the standalone pure backend, without a native binary. Native entry points accept the same paths and values: `ktav.EditValue` (Go), `Ktav.editValue` (Java), `KtavApi.EditValue(..., KtavBackend.Native)` (C#), `Ktav::editValue` (PHP), the package's native/FFI exports (JS), and `ktav.edit_value` (Python). C-ABI backends require ABI 2; PyO3/N-API/WASM require the matching preparing-0.9 core. Bun/Deno FFI calls return promises: use `await`; pure/Node/WASM examples shown here are synchronous.
+The binding examples use the standalone pure backend, without a native binary. Native entry points accept the same paths and values: `ktav.EditValue` (Go), `Ktav.editValue` (Java), `KtavApi.EditValue(..., KtavBackend.Native)` (C#), `Ktav::editValue` (PHP), the package's native/FFI exports (JS), and `ktav.edit_value` (Python). C-ABI backends require ABI 2; PyO3/N-API/WASM require the matching 0.9 core. Bun/Deno FFI calls return promises: use `await`; pure/Node/WASM examples shown here are synchronous.
 
 ```go
 import "github.com/ktav-lang/golang/pure"
@@ -574,7 +574,7 @@ At first call the Go package resolves `ktav_cabi` in this order:
 
 # Pure-Go backend
 
-Use `go get github.com/ktav-lang/golang/pure@v0.8.1`, then import:
+Use `go get github.com/ktav-lang/golang/pure@v0.9.0`, then import:
 
 ```go
 package main
@@ -630,7 +630,7 @@ not `/pure` runtime dependencies.
 - Linux distros must use glibc 2.17+ (Rust's default target). Alpine
   (musl) support is planned.
 
-The prepared 0.8.1 Windows native distribution uses GNU/LLVM targets
+The 0.9.0 Windows native distribution uses GNU/LLVM targets
 `x86_64-pc-windows-gnullvm` and `aarch64-pc-windows-gnullvm`.
 The existing `windows-amd64` and `windows-arm64` asset names remain
 compatibility identifiers, not MSVC compiler claims. These DLLs require
@@ -638,8 +638,8 @@ neither Rust/LLVM build tools nor `VCRUNTIME140.dll` at runtime; they use
 Windows system APIs and the system UCRT. Go dependencies are unchanged; consumers need neither Rust nor cgo.
 Complete original compiler/runtime copyright and licence texts are embedded
 in the DLL and retained in the adjacent `.NOTICE.json`; distribute the
-notice and `.NOTICE.manifest.json` sidecars with the DLL. This describes
-the prepared candidate, not a repair of previously published binaries.
+notice and `.NOTICE.manifest.json` sidecars with the DLL.
+Earlier published binaries are unchanged.
 
 ## License
 
